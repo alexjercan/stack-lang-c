@@ -23,6 +23,19 @@ func ptr.realloc (ptr, int, int) (ptr) in
     end
 end
 
+func ptr.memset (ptr, int, int) (ptr) in -- s, c, n
+    match s c n in
+        0 while -- idx
+            dup n < -- idx, ok
+        loop -- idx
+            dup s swp ptr.+ -- idx, s+idx
+            c int.& 1 ptr.@ pop
+            1 + -- idx+1
+        pool
+        pop s
+    end
+end
+
 func ptr.memcmp (ptr, ptr, int) (int) in -- s1, s2, n
     0 rot4' while -- acc, s1, s2, n
         dup 0 > loop -- acc, s1, s2, n
