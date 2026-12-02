@@ -138,3 +138,23 @@ func byte.chr (int) (string) in -- chr
         1 string.memory-needed ptr.alloc x int.& 1 ptr.@ 1 swp string.init
     end
 end
+
+func byte.ord (string) (int) in
+    0 string.!!
+end
+
+func string.trim_right (string) (string) in
+    match s in
+        s string.len while -- n
+            dup 0 > if
+                dup 1 - -- n, n-1
+                s swp string.!! byte.isspace -- n, bool
+            else false fi
+        loop
+            1 -
+        pool -- n-x
+        match n in
+            s 0 n string.substr
+        end
+    end
+end
