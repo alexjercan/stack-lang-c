@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The build driver, the output modes and `slc run`.
 # Usage: build.sh <absolute-compiler-path>
-# Needs fasm, cc, ar and a C compiler (CC, default cc) in PATH.
+# Needs fasm, cc, ld, od, ar and a C compiler (CC, default cc) in PATH.
 
 # shellcheck source-path=SCRIPTDIR source=utils.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/utils.sh" "$@"
@@ -62,18 +62,18 @@ check "build command stdin run" 0 "$tmp/expect-hello" "$empty" run stdin-cmd
 
 # Assembly to stdout or to a file. It needs no tools.
 mkdir "$tmp/none" || exit 1
-"$slc" -a hello.stack > "$tmp/hello.asm" || exit 1
+"$slc" -S hello.stack > "$tmp/hello.asm" || exit 1
 check "assembly stdout" 0 "$tmp/hello.asm" "$empty" with_path "$tmp/none" build --assembler hello.stack
-check "assembly build command" 0 "$tmp/hello.asm" "$empty" with_path "$tmp/none" build build hello.stack -a
-check "assembly file" 0 "$empty" "$empty" with_path "$tmp/none" build -a hello.stack -o 'h e.asm'
+check "assembly build command" 0 "$tmp/hello.asm" "$empty" with_path "$tmp/none" build build hello.stack -S
+check "assembly file" 0 "$empty" "$empty" with_path "$tmp/none" build -S hello.stack -o 'h e.asm'
 check "assembly file content" 0 "$empty" "$empty" cmp "$tmp/hello.asm" 'h e.asm'
 cat "$tmp/hello.asm" "$tmp/hello.asm" > long.asm || exit 1
-check "assembly file truncated" 0 "$empty" "$empty" build -o long.asm -a hello.stack
+check "assembly file truncated" 0 "$empty" "$empty" build -o long.asm -S hello.stack
 check "assembly file truncated content" 0 "$empty" "$empty" cmp "$tmp/hello.asm" long.asm
 expect 'I/O error: cannot open output file "no dir/x.asm"'
-check "assembly file missing directory" 1 "$empty" "$tmp/expect" build -a hello.stack -o 'no dir/x.asm'
+check "assembly file missing directory" 1 "$empty" "$tmp/expect" build -S hello.stack -o 'no dir/x.asm'
 expect 'I/O error: cannot write assembly output'
-check "assembly file full" 1 "$empty" "$tmp/expect" build -a hello.stack -o /dev/full
+check "assembly file full" 1 "$empty" "$tmp/expect" build -S hello.stack -o /dev/full
 
 # check and dump read FILE, or stdin for `-`. They write only the result of
 # the phase to stdout, and they run no tool.
@@ -104,6 +104,85 @@ check "link build command" 0 "$empty" "$empty" build build ffi.stack -o ffi-cmd 
 check "link build command run" 42 "$empty" "$empty" run ffi-cmd
 check "missing library" 1 "$empty" "$empty" quiet build ffi.stack -o ffi2
 
+# Object files. -c runs fasm and not cc. The default object is the base name
+# of the input without ".stack", with ".o", in the current directory.
+mkdir "$tmp/only-fasm" && ln -s "$real_fasm" "$tmp/only-fasm/fasm" || exit 1
+fasm "$tmp/hello.asm" "$tmp/hello.o" > /dev/null || exit 1
+# elf_object FILE: FILE is an ELF64 x86-64 relocatable object.
+elf_object() {
+    [[ $(od -An -tx1 -N5 "$1" | tr -d ' ') == 7f454c4602 &&
+        $(od -An -tx1 -j16 -N4 "$1" | tr -d ' ') == 01003e00 ]]
+}
+in_dir() { (cd -- "$1" && "${@:2}"); }
+check "object" 0 "$empty" "$empty" with_path "$tmp/only-fasm" build -c hello.stack
+check "object ELF" 0 "$empty" "$empty" elf_object hello.o
+check "object content" 0 "$empty" "$empty" cmp "$tmp/hello.o" hello.o
+check "object ld" 0 "$empty" "$empty" ld hello.o -o hello-ld
+check "object ld run" 0 "$tmp/expect-hello" "$empty" run hello-ld
+check "object build command" 0 "$empty" "$empty" with_path "$tmp/only-fasm" build build hello.stack -c -o 'o b j.o'
+check "object build command content" 0 "$empty" "$empty" cmp "$tmp/hello.o" 'o b j.o'
+check "object stdin" 0 "$empty" "$empty" build -o stdin.o -c < hello.stack
+check "object stdin content" 0 "$empty" "$empty" cmp "$tmp/hello.o" stdin.o
+cat "$tmp/hello.o" "$tmp/hello.o" > long.o || exit 1
+check "object replace" 0 "$empty" "$empty" build -c hello.stack -o long.o
+check "object replace content" 0 "$empty" "$empty" cmp "$tmp/hello.o" long.o
+mkdir -p 'sub dir/in' && cp hello.stack 'sub dir/in/x y.stack' || exit 1
+cp hello.stack plain && cp hello.stack a.stack.stack && cp hello.stack .stack && cp hello.stack ./-dash.stack || exit 1
+for pair in 'sub dir/in/x y.stack:x y.o' 'plain:plain.o' 'a.stack.stack:a.stack.o' '.stack:.stack.o' './-dash.stack:-dash.o'; do
+    check "object default ${pair#*:}" 0 "$empty" "$empty" build -c "${pair%%:*}"
+    check "object default ${pair#*:} content" 0 "$empty" "$empty" cmp "$tmp/hello.o" "./${pair#*:}"
+done
+check "object default current directory" 0 "$empty" "$empty" in_dir 'sub dir' build -c in/'x y.stack'
+check "object default current directory content" 0 "$empty" "$empty" cmp "$tmp/hello.o" 'sub dir/x y.o'
+check "object default not in input directory" 0 "$empty" "$empty" absent 'sub dir/in/x y.o'
+check "object dash output" 0 "$empty" "$empty" build -c hello.stack -o -x.o
+check "object dash output content" 0 "$empty" "$empty" cmp "$tmp/hello.o" ./-x.o
+check "object response file output" 0 "$empty" "$empty" build -c hello.stack -o @foo.o
+check "object response file output content" 0 "$empty" "$empty" cmp "$tmp/hello.o" @foo.o
+# Link the object of a program with C libraries with a separate cc command.
+check "object link" 0 "$empty" "$empty" with_path "$tmp/only-fasm" build -c ffi.stack -o 'ffi obj.o'
+check "object link ELF" 0 "$empty" "$empty" elf_object 'ffi obj.o'
+check "object link cc" 0 "$empty" "$empty" "$cc" -nostartfiles -no-pie 'ffi obj.o' '-Llib dir' -ltwice -ladd -o ffi-obj
+check "object link run" 42 "$empty" "$empty" run ffi-obj
+expect 'I/O error: output `hello.stack` is an input file'
+check "object stdin output input" 1 "$empty" "$tmp/expect" build -c -o hello.stack < hello.stack
+expect 'Build error: cannot find `fasm` in PATH'
+check "object missing fasm" 127 "$empty" "$tmp/expect" with_path "$tmp/none" build -c hello.stack -o none.o
+check "object missing fasm output" 0 "$empty" "$empty" absent none.o
+expect 'Build error: cannot create a temporary directory'
+check "object missing TMPDIR" 1 "$empty" "$tmp/expect" env TMPDIR="$tmp/missing" "$slc" -c hello.stack -o tmpdir.o
+check "object missing TMPDIR output" 0 "$empty" "$empty" absent tmpdir.o
+check "object mode" 0 "$empty" "$empty" test "$(stat -c %a hello.o)" = 644
+expect 'I/O error: cannot open output file "no dir/x.o"'
+check "object missing directory" 1 "$empty" "$tmp/expect" build -c hello.stack -o 'no dir/x.o'
+expect 'I/O error: cannot write object output'
+check "object full" 1 "$empty" "$tmp/expect" build -c hello.stack -o /dev/full
+# fasm writes the object into the private directory. slc copies it to the
+# output only when fasm succeeds, so a failed fasm keeps the old output.
+printf 'old object\n' > keep.o && cp keep.o "$tmp/keep.o" || exit 1
+tool "$tmp/fasm-partial" fasm 'printf partial > "$2"; exit 4'
+expect 'Build error: `fasm` failed with exit status 4'
+check "object partial fasm" 4 "$empty" "$tmp/expect" with_path "$tmp/fasm-partial:$PATH" build -c hello.stack -o keep.o
+check "object partial fasm keeps output" 0 "$empty" "$empty" cmp "$tmp/keep.o" keep.o
+# fasm exits with 0 but writes no object. The output does not change and a
+# missing output is not made.
+tool "$tmp/fasm-none" fasm 'exit 0'
+expect 'Build error: cannot open the object of `fasm`'
+check "object no fasm object" 1 "$empty" "$tmp/expect" with_path "$tmp/fasm-none:$PATH" build -c hello.stack -o keep.o
+check "object no fasm object keeps output" 0 "$empty" "$empty" cmp "$tmp/keep.o" keep.o
+check "object no fasm object new output" 1 "$empty" "$tmp/expect" with_path "$tmp/fasm-none:$PATH" build -c hello.stack -o none-new.o
+check "object no fasm object no output" 0 "$empty" "$empty" absent none-new.o
+# The output is checked again with the open file, after fasm. This fasm
+# replaces the output with a link to the source before it returns. The
+# output is opened without truncation, so the source does not change.
+for link in -sf -f; do
+    tool "$tmp/swap$link" fasm "'$real_fasm' \"\$@\" > /dev/null && ln $link hello.stack '$work/race$link.o'"
+    printf 'old object\n' > "race$link.o" || exit 1
+    expect "I/O error: output \`race$link.o\` is an input file"
+    check "object swap ln $link" 1 "$empty" "$tmp/expect" with_path "$tmp/swap$link:$PATH" build -c hello.stack -o "race$link.o"
+    check "object swap ln $link source" 0 "$empty" "$empty" cmp "$here/fixtures/build/hello.stack" hello.stack
+done
+
 # The exact arguments of the tools, and private temporary files.
 fake=$tmp/fake
 tool "$fake" fasm "printf '%s\n' \"\$@\" > '$tmp/fasm.args'; exec '$real_fasm' \"\$@\" > /dev/null"
@@ -120,6 +199,12 @@ check "cc arguments" 0 "$tmp/expect" "$empty" args cc
 check "fake tools build command" 0 "$empty" "$empty" with_path "$fake:$PATH" build build ffi.stack -o 'x y' "${links[@]}"
 check "cc arguments build command" 0 "$tmp/expect" "$empty" args cc
 check "fake output" 0 "$empty" "$empty" absent 'x y'
+rm -f "$tmp/fasm.args" "$tmp/cc.args" || exit 1
+check "object fake tools" 0 "$empty" "$empty" with_path "$fake:$PATH" build -c ffi.stack -o 'x y.o'
+expect TMP/main.asm TMP/main.o
+check "object fasm arguments" 0 "$tmp/expect" "$empty" args fasm
+check "object cc not run" 0 "$empty" "$empty" absent "$tmp/cc.args"
+check "object fake output" 0 "$empty" "$empty" elf_object 'x y.o'
 
 # cc reads an argument `@FILE` as a response file. A relative output gets "./".
 printf 'broken --no-such-cc-option\n' > foo || exit 1
@@ -135,12 +220,15 @@ tool "$tmp/fasm3" cc "touch '$tmp/cc-ran'"
 expect 'fasm says' 'Build error: `fasm` failed with exit status 3'
 check "fasm status" 3 "$empty" "$tmp/expect" with_path "$tmp/fasm3:$PATH" build hello.stack
 check "cc not run" 0 "$empty" "$empty" absent "$tmp/cc-ran"
+check "object fasm status" 3 "$empty" "$tmp/expect" with_path "$tmp/fasm3:$PATH" build -c hello.stack -o fail.o
+check "object fasm status output" 0 "$empty" "$empty" absent fail.o
 tool "$tmp/cc5" cc 'echo cc stdout; echo cc stderr >&2; exit 5'
 expect 'cc stdout' 'cc stderr' 'Build error: `cc` failed with exit status 5'
 check "cc status" 5 "$empty" "$tmp/expect" with_path "$tmp/cc5:$PATH" build hello.stack
 tool "$tmp/fasm-term" fasm 'kill -TERM $$'
 expect 'Build error: `fasm` was killed by signal 15'
 check "fasm signal" 143 "$empty" "$tmp/expect" with_path "$tmp/fasm-term:$PATH" build hello.stack
+check "object fasm signal" 143 "$empty" "$tmp/expect" with_path "$tmp/fasm-term:$PATH" build -c hello.stack -o fail.o
 tool "$tmp/cc-kill" cc 'kill -KILL $$'
 expect 'Build error: `cc` was killed by signal 9'
 check "cc signal" 137 "$empty" "$tmp/expect" with_path "$tmp/cc-kill:$PATH" build hello.stack
@@ -148,7 +236,6 @@ check "cc signal" 137 "$empty" "$tmp/expect" with_path "$tmp/cc-kill:$PATH" buil
 # Missing tools. PATH search is like execvp: relative directories are relative
 # to the current directory, an empty directory is the current directory, and
 # entries that are not executable files are skipped.
-mkdir "$tmp/only-fasm" && ln -s "$real_fasm" "$tmp/only-fasm/fasm" || exit 1
 expect 'Build error: cannot find `fasm` in PATH'
 check "missing fasm" 127 "$empty" "$tmp/expect" with_path "$tmp/none" build hello.stack
 expect 'Build error: cannot find `cc` in PATH'
@@ -186,8 +273,20 @@ cli '`-o` needs a file name' hello.stack -o ''
 cli '`-o` is given more than once' -o a -o b hello.stack
 cli '`-L` needs a directory: use -LDIR' -L lib hello.stack
 cli '`-L` needs a directory: use -LDIR' build -L lib hello.stack
-cli '`-lNAME` and `-LDIR` cannot be used with `-a, --assembler`' -a -lm hello.stack
-cli '`-lNAME` and `-LDIR` cannot be used with `-a, --assembler`' -L. -a hello.stack -o x
+cli '`-lNAME` and `-LDIR` cannot be used with `-S, --assembler`' -S -lm hello.stack
+cli '`-lNAME` and `-LDIR` cannot be used with `-S, --assembler`' -L. --assembler hello.stack -o x
+cli '`-lNAME` and `-LDIR` cannot be used with `-c`' -c -lm hello.stack
+cli '`-lNAME` and `-LDIR` cannot be used with `-c`' -L. hello.stack -c -o x
+cli '`-lNAME` and `-LDIR` cannot be used with `-c`' build -c -lm hello.stack
+cli '`-S, --assembler` and `-c` cannot be used together' -S -c hello.stack
+cli '`-S, --assembler` and `-c` cannot be used together' -c --assembler hello.stack -o x
+cli '`-S, --assembler` and `-c` cannot be used together' build hello.stack -c -S -lm
+cli '`-S, --assembler` and `-c` cannot be used together' -S -c -o x < hello.stack
+cli '`-c` with standard input needs `-o FILE`' -c < hello.stack
+cli '`-c` with standard input needs `-o FILE`' build -c < hello.stack
+# -a is removed. Use -S or --assembler.
+cli '`slc build` does not support `-a`' -a hello.stack
+cli '`slc build` does not support `-a`' build hello.stack -a -o x
 # The old phase flags are removed. Use `slc check` and `slc dump`.
 for flag in -l --lexer -p --parser -P --preprocessor -t --typecheck; do
     cli "\`slc build\` does not support \`$flag\`" hello.stack "$flag"
@@ -202,7 +301,7 @@ cli '`slc dump parser` needs an input file' dump parser
 cli '`slc dump preprocessor` needs an input file' dump preprocessor
 cli 'unknown phase of `slc dump`: `typecheck`' dump typecheck hello.stack
 cli 'unknown phase of `slc dump`: `hello.stack`' dump hello.stack
-for flag in -o -a --assembler -lm -L. -l -L -- -x --check --typecheck; do
+for flag in -o -a -S -c --assembler -lm -L. -l -L -- -x --check --typecheck; do
     cli "\`slc check\` does not support \`$flag\`" check hello.stack "$flag" x
     cli "\`slc check\` does not support \`$flag\`" check "$flag" hello.stack
     for phase in lexer parser preprocessor; do
@@ -227,10 +326,11 @@ for flag in -- --build -static -Wl,-z,now -x -; do
     cli "\`slc build\` does not support \`$flag\`" hello.stack -o x "$flag"
     cli "\`slc build\` does not support \`$flag\`" build "$flag" hello.stack -o x
 done
-cli '`slc build` does not support `--`' -a hello.stack -- x.o
+cli '`slc build` does not support `--`' -S hello.stack -- x.o
+cli '`slc build` does not support `--`' -c hello.stack -- x.o
 cli '`slc run` needs an input file' run
 cli '`slc run` needs an input file' run -lm -- hello.stack
-for flag in -o -a --assembler -l --lexer -p --parser -P --preprocessor -t --typecheck -static -; do
+for flag in -o -a -S -c --assembler -l --lexer -p --parser -P --preprocessor -t --typecheck -static -; do
     cli "\`slc run\` does not support \`$flag\`" run hello.stack "$flag" x
 done
 check "cli no output" 0 "$empty" "$empty" absent x
@@ -240,6 +340,8 @@ sed 's/^bad\.stack:/stdin:/' "$tmp/bad.err" > "$tmp/bad-stdin.err" || exit 1
 check "check compile error stdin" 1 "$empty" "$tmp/bad-stdin.err" build check - < bad.stack
 check "compile error" 1 "$empty" "$tmp/bad.err" build bad.stack -o bad
 check "compile error output" 0 "$empty" "$empty" absent bad
+check "object compile error" 1 "$empty" "$tmp/bad.err" build -c bad.stack
+check "object compile error output" 0 "$empty" "$empty" absent bad.o
 
 # Run builds into a new directory in TMPDIR and keeps it. The program gets
 # the arguments after `--`, the standard streams and the environment, and its
@@ -295,14 +397,16 @@ ln -s hello.stack link.stack && ln hello.stack hard.stack || exit 1
 for name in hello.stack ./hello.stack link.stack hard.stack; do
     expect "I/O error: output \`$name\` is an input file"
     check "output $name" 1 "$empty" "$tmp/expect" build hello.stack -o "$name"
-    check "assembly output $name" 1 "$empty" "$tmp/expect" build -a hello.stack -o "$name"
+    check "assembly output $name" 1 "$empty" "$tmp/expect" build -S hello.stack -o "$name"
+    check "object output $name" 1 "$empty" "$tmp/expect" build -c hello.stack -o "$name"
 done
 expect 'I/O error: output `mod.stack` is an input file'
 check "output import" 1 "$empty" "$tmp/expect" build main.stack -o mod.stack
-check "assembly output import" 1 "$empty" "$tmp/expect" build -a main.stack -o mod.stack
+check "assembly output import" 1 "$empty" "$tmp/expect" build -S main.stack -o mod.stack
+check "object output import" 1 "$empty" "$tmp/expect" build -c main.stack -o mod.stack
 expect 'I/O error: output `hello.stack` is an input file'
 check "output stdin" 1 "$empty" "$tmp/expect" build -o hello.stack < hello.stack
-check "assembly output stdin" 1 "$empty" "$tmp/expect" build -a -o hello.stack < hello.stack
+check "assembly output stdin" 1 "$empty" "$tmp/expect" build -S -o hello.stack < hello.stack
 for file in "$here"/fixtures/build/*; do
     check "unchanged ${file##*/}" 0 "$empty" "$empty" cmp "$file" "${file##*/}"
 done

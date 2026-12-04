@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - @alexjercan Added `slc build FILE ...` and `slc run FILE [-lNAME] [-LDIR] [-- PROG-ARGS...]`
 - @alexjercan Added `slc check FILE` and `slc dump lexer|parser|preprocessor FILE`
 - @alexjercan Added `slc fmt [--check] FILE...`
+- @alexjercan Added `slc -c` to stop after `fasm` and write an object file (default `NAME.o` for `NAME.stack`)
 
 ### Changed
 
@@ -23,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - @alexjercan Moved `stack.vim` to `editors/neovim/syntax/stack.vim`
 - @alexjercan `slc` rejects unknown flags and no longer gives the arguments after `--` to `cc`
 - @alexjercan Removed the flags `-l`, `-p`, `-P` and `-t` of `slc`. Use `slc check` and `slc dump`
+- @alexjercan Replaced the flag `-a` of `slc` with `-S`. `--assembler` is not changed
 
 ### Fixed
 

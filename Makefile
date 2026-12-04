@@ -22,8 +22,11 @@ $(CC): $(OUTDIR)
 
 bootstrap: $(CC)
 
+# The tracked bootstrap/stack.asm and an installed SLC can have an older CLI
+# than stack.stack. Use only flags that the old and the new slc accept:
+# `--assembler` writes the assembly to stdout in both. Do not use -S or -c.
 build: $(CC)
-	$(CC) stack.$(EXT) -a > bootstrap/stack.asm
+	$(CC) stack.$(EXT) --assembler > bootstrap/stack.asm
 	fasm bootstrap/stack.asm $(OUTDIR)/stack.o
 	ld $(OUTDIR)/stack.o -o $(CC)
 
@@ -43,7 +46,7 @@ endif
 
 stackls: $(STACKLS_DEPS)
 	mkdir -p $(OUTDIR)
-	STACK_HOME=. $(SLC) stackls.$(EXT) -a > $(OUTDIR)/stackls.asm
+	STACK_HOME=. $(SLC) stackls.$(EXT) --assembler > $(OUTDIR)/stackls.asm
 	fasm $(OUTDIR)/stackls.asm $(OUTDIR)/stackls.o
 	ld $(OUTDIR)/stackls.o -o $(OUTDIR)/stackls
 

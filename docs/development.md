@@ -40,15 +40,32 @@ tests/nixvim/run.sh syntax
 ## Build programs
 
 `slc build` compiles a program to an executable. `slc FILE ...` is the same
-as `slc build FILE ...`. The default output is `a.out`. `-a` writes the
-assembly to stdout, or to the file of `-o`. Without an input file, `slc`
-reads the program from stdin.
+as `slc build FILE ...`. The default output is `a.out`. Without an input
+file, `slc` reads the program from stdin.
+
+Two flags stop the build early:
+
+- `-S` (or `--assembler`) writes the assembly to stdout, or to the file of
+  `-o`. It runs no tool.
+- `-c` runs `fasm` and writes the ELF object file. It does not run or look
+  for `cc`. The default output is the base name of the input without
+  `.stack`, with `.o`, in the current directory: `src/main.stack` gives
+  `main.o` and `prog` gives `prog.o`. A base name that is only `.stack`
+  keeps it: `.stack` gives `.stack.o`. With stdin, `-c` needs `-o FILE`.
+
+`-S` and `-c` cannot be used together.
 
 ```fish
 out/slc build main.stack -o main
 out/slc main.stack -o main
-out/slc -a main.stack -o main.asm
+out/slc -S main.stack -o main.asm
+out/slc -c main.stack
+ld main.o -o main
 ```
+
+`-a` is removed: use `-S`. `--assembler` stays, so build scripts that must
+work with an older `slc` (for example the `Makefile` with the tracked
+`bootstrap/stack.asm`) use `--assembler`.
 
 The driver works only on Linux x86_64:
 
@@ -56,6 +73,10 @@ The driver works only on Linux x86_64:
    `TMPDIR` is not an absolute path) and writes the assembly into it.
 2. It runs `fasm` on the assembly. The output of `fasm` on stdout is
    discarded. Its errors go to stderr.
+   With `-c`, the object stays in the directory until `fasm` succeeds.
+   Then `slc` opens `OUTPUT` without truncation, checks the open file,
+   truncates it and copies the object into it. Step 3 is skipped. When
+   `fasm` fails or writes no object, an old `OUTPUT` does not change.
 3. It runs `cc -nostartfiles -no-pie OBJECT LINK... -o OUTPUT`. `LINK` has
    each `-lNAME` and `-LDIR`, in the order of the command line. A relative
    `OUTPUT` gets the prefix `./`, so `cc` does not read `-o @FILE` as a
@@ -72,13 +93,15 @@ signal `N` stops a tool, and `127` when a tool is not found or cannot run.
 When an earlier phase fails, no tool runs.
 
 `-lNAME` and `-LDIR` are only for the executable, so they cannot be used
-with `-a`. Other arguments that start with `-` are errors: `slc` gives no
-other arguments to `cc`.
+with `-S` or `-c`. Other arguments that start with `-` are errors: `slc`
+gives no other arguments to `cc`.
 
-The output (the executable or the assembly file) must not be a source file
-of the program (the main file or an import). For the assembly file the check
-uses the open file before it is truncated. The driver does not clean up when
-a signal stops `slc`.
+The output (the executable, the assembly file or the object file) must not be
+a source file of the program (the main file or an import). For the assembly
+file and the object file the check uses the open file before it is
+truncated, so a file that changes while `fasm` runs is also checked. When a
+write to the object file fails, `slc` exits with status `1` and the file can
+be incomplete. The driver does not clean up when a signal stops `slc`.
 
 ## Run programs
 
@@ -93,7 +116,7 @@ environment of `slc`. The exit status of `slc` is the exit status of the
 program, or `128 + N` when signal `N` stops it. After a successful build the
 directory and the executable are kept. When the build fails, `slc` removes
 them and exits with the status of the build. `run` needs an input file and
-does not accept `-o` or `-a`.
+does not accept `-o`, `-S` or `-c`.
 
 ## Check programs and dump phases
 
@@ -112,7 +135,7 @@ program is correct, else `1` with the diagnostics on stderr.
 its result to stdout. Errors of the phase and of earlier phases go to stderr.
 
 Both commands need one `FILE`. Use `-` for stdin. They accept no other
-arguments: `-o`, `-a`, `-lNAME`, `-LDIR` and `--` are errors. They replace
+arguments: `-o`, `-S`, `-c`, `-lNAME`, `-LDIR` and `--` are errors. They replace
 the removed flags `-l, --lexer`, `-p, --parser`, `-P, --preprocessor` and
 `-t, --typecheck`.
 

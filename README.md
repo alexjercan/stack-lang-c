@@ -46,6 +46,14 @@ To compile a `Stack` program using the `slc` compiler:
 slc build main.stack -o main
 ```
 
+To stop after the assembly (`-S`) or after the object file (`-c`, here
+`main.o`):
+
+```console
+slc -S main.stack -o main.asm
+slc -c main.stack
+```
+
 To build and run it with arguments:
 
 ```console

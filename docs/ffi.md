@@ -49,12 +49,11 @@ arguments. Put objects into an archive with `ar`, as above.
 out/slc build app.stack -o app -Llibs -lfoo
 ```
 
-For other linker arguments, for example `-Wl,...`, link the object of `fasm`
-yourself:
+For other linker arguments, for example `-Wl,...`, make the object with
+`slc -c` and link it yourself:
 
 ```fish
-out/slc -a add.stack -o add.asm
-fasm add.asm add-stack.o
+out/slc -c add.stack -o add-stack.o
 ld -z noexecstack add-stack.o add.o -o add
 ```
 

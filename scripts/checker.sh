@@ -90,6 +90,8 @@ stage() {
         if [[ "$mode" == preprocessor && -f "${file%.stack}.status" ]]; then
             check "$file check" "${file%.stack}.ref" "$status" compiler check "$file"
             check "$file --assembler" "${file%.stack}.ref" "$status" compiler --assembler "$file"
+            check "$file -S" "${file%.stack}.ref" "$status" compiler -S "$file"
+            check "$file -c" "${file%.stack}.ref" "$status" compiler -c "$file" -o "$WORK/main.o"
         fi
     done
 }

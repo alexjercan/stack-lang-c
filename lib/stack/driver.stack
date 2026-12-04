@@ -5,9 +5,10 @@
 @import "stack/assembler"
 
 -- The build driver of the Stack compiler. It writes the assembly into a new
--- private directory, runs fasm, and links the object with cc. The tools get
--- argument arrays, not a shell command, so all bytes are literal. It can
--- also run the program that it builds.
+-- private directory, runs fasm, and links the object with cc. It can also
+-- stop after fasm and copy the object to the output. The tools get argument
+-- arrays, not a shell command, so all bytes are literal. It can also run the
+-- program that it builds.
 
 -- A failed write is ignored, so the driver still removes its files.
 func stack_driver.error (string) () in -- message
@@ -91,47 +92,53 @@ func stack_driver.output.check (string, array) (bool) in -- output, files
     end
 end
 
+-- Open the file output for writing, without truncation. The file must not be
+-- one of the input files (array<stack_file_id>). The check uses the open
+-- file, so a file that changes before the open is also checked. Then the
+-- file is truncated. Return the fd and the exit status. When the status is
+-- not 0, the error is written and the fd is closed.
+func stack_driver.output.open (string, array) (int, int) in -- output, files
+    match output files in
+        output cstr.from match p _ok in
+            p O_WRONLY O_CREAT | O_CLOEXEC | O_0644 sys.open
+            p ptr.free
+        end
+        match fd in
+            fd 0 < if
+                "I/O error: cannot open output file \"" output string.concat "\"\n" string.concat
+                STDERR swp stdlib.fwrite pop
+                fd 1
+            else
+                fd stdlib.fidentity match dev ino ok in
+                    ok not if
+                        "I/O error: cannot stat output file \"" output string.concat "\"\n" string.concat
+                        STDERR swp stdlib.fwrite pop
+                        fd stdlib.fclose pop fd 1
+                    else files dev ino stack_file_id.init stack_driver.inputs.has if
+                        output stack_driver.output.error
+                        fd stdlib.fclose pop fd 1
+                        -- Devices and pipes cannot be truncated: they give EINVAL.
+                    else
+                        fd 0 sys.ftruncate match r in r 0 = r EINVAL = or end not if
+                            "I/O error: cannot truncate output file \"" output string.concat "\"\n" string.concat
+                            STDERR swp stdlib.fwrite pop
+                            fd stdlib.fclose pop fd 1
+                        else
+                            fd 0
+                        fi
+                    fi fi
+                end
+            fi
+        end
+    end
+end
+
 -- Write the assembly of ast to stdout, or to the file output when it is not
--- empty. The file must not be one of the input files (array<stack_file_id>).
--- The check uses the open file, before the file is truncated. Return the exit
+-- empty. The file is opened as in stack_driver.output.open. Return the exit
 -- status.
 func stack_driver.assembly (stack_ast, string, array) (int) in -- ast, output, files
     match ast output files in
-        output string.len 0 = if
-            STDOUT 0
-        else
-            output cstr.from match p _ok in
-                p O_WRONLY O_CREAT | O_CLOEXEC | O_0644 sys.open
-                p ptr.free
-            end
-            match fd in
-                fd 0 < if
-                    "I/O error: cannot open output file \"" output string.concat "\"\n" string.concat
-                    STDERR swp stdlib.fwrite pop
-                    fd 1
-                else
-                    fd stdlib.fidentity match dev ino ok in
-                        ok not if
-                            "I/O error: cannot stat output file \"" output string.concat "\"\n" string.concat
-                            STDERR swp stdlib.fwrite pop
-                            fd stdlib.fclose pop fd 1
-                        else files dev ino stack_file_id.init stack_driver.inputs.has if
-                            output stack_driver.output.error
-                            fd stdlib.fclose pop fd 1
-                            -- Devices and pipes cannot be truncated: they give EINVAL.
-                        else
-                            fd 0 sys.ftruncate match r in r 0 = r EINVAL = or end not if
-                                "I/O error: cannot truncate output file \"" output string.concat "\"\n" string.concat
-                                STDERR swp stdlib.fwrite pop
-                                fd stdlib.fclose pop fd 1
-                            else
-                                fd 0
-                            fi
-                        fi fi
-                    end
-                fi
-            end
-        fi
+        output string.len 0 = if STDOUT 0 else output files stack_driver.output.open fi
         match fd status in
             status 0 = not if
                 status
@@ -191,9 +198,10 @@ func stack_driver.cc.output (string) (string) in -- path
     end
 end
 
--- Build in the temporary files asm and obj. Return the exit status.
-func stack_driver.build.files (stack_ast, string, string, string, array) (int) in -- ast, asm, obj, output, link
-    match ast asm obj output link in
+-- Write the assembly of ast to the temporary file asm and run fasm on it.
+-- fasm writes the object obj. Return the exit status.
+func stack_driver.assemble (stack_ast, string, string) (int) in -- ast, asm, obj
+    match ast asm obj in
         ast asm stack_driver.write not if
             1
         else
@@ -209,19 +217,98 @@ func stack_driver.build.files (stack_ast, string, string, string, array) (int) i
                     null stdlib.fclose pop
                 fi
             end
-            match status in
-                status 0 = not if
-                    status
-                else
-                    "-nostartfiles" "-no-pie" stack_driver.args match args in
-                        args obj string.& array.append unwrap
-                        args link array.extend unwrap
-                        args "-o" output stack_driver.cc.output stack_driver.args array.extend unwrap
-                        "cc" args STDERR stack_driver.run
-                    end
-                fi
-            end
         fi
+    end
+end
+
+-- Build in the temporary files asm and obj. Return the exit status.
+func stack_driver.build.files (stack_ast, string, string, string, array) (int) in -- ast, asm, obj, output, link
+    match ast asm obj output link in
+        ast asm obj stack_driver.assemble match status in
+            status 0 = not if
+                status
+            else
+                "-nostartfiles" "-no-pie" stack_driver.args match args in
+                    args obj string.& array.append unwrap
+                    args link array.extend unwrap
+                    args "-o" output stack_driver.cc.output stack_driver.args array.extend unwrap
+                    "cc" args STDERR stack_driver.run
+                end
+            fi
+        end
+    end
+end
+
+-- Write the n bytes at p to fd. Short writes and EINTR are retried. Return
+-- false when a write fails or writes nothing.
+func stack_driver.write.all (int, ptr, int) (bool) in -- fd, p, n
+    match fd p n in
+        0 true while dup2 swp n < and loop -- off, ok
+            match off _ok in
+                fd p off ptr.+ n off - sys.write match r in
+                    r 0 > if
+                        off r + true
+                    else r EINTR = if
+                        off true
+                    else
+                        off false
+                    fi fi
+                end
+            end
+        pool
+        swp pop
+    end
+end
+
+-- Copy the open file src to fd. Return false when a read or a write fails.
+-- The caller closes both files.
+func stack_driver.copy (int, int) (bool) in -- src, fd
+    match src fd in
+        65536 ptr.alloc match buf in
+            true true while loop -- ok
+                match _ok in
+                    src buf 65536 sys.read match n in
+                        n 0 > if
+                            fd buf n stack_driver.write.all dup
+                        else n EINTR = if
+                            true true
+                        else
+                            n 0 = false
+                        fi fi
+                    end
+                end
+            pool
+            buf ptr.free
+        end
+    end
+end
+
+-- Copy the object obj to the file output, which is opened as in
+-- stack_driver.output.open. obj is opened first, so a missing object does
+-- not change output. Return the exit status.
+func stack_driver.publish (string, string, array) (int) in -- obj, output, files
+    match obj output files in
+        obj cstr.from match p _ok in
+            p O_RDONLY O_NOFOLLOW | O_CLOEXEC | 0 sys.open
+            p ptr.free
+        end
+        match src in
+            src 0 < if
+                "cannot open the object of `fasm`" stack_driver.error 1
+            else
+                -- output.open closes fd when it fails.
+                output files stack_driver.output.open match fd status in
+                    status 0 = not if
+                        status
+                    else src fd stack_driver.copy fd stdlib.fclose and if
+                        0
+                    else
+                        "I/O error: cannot write object output\n" STDERR swp stdlib.fwrite pop 1
+                    fi fi
+                end
+                src stdlib.fclose pop
+            fi
+        end
     end
 end
 
@@ -239,11 +326,14 @@ func stack_driver.cleanup (string, string, string) () in -- asm, obj, dir
     end
 end
 
--- Build the executable output from ast. link (array<string>) has the
--- arguments for cc after the object file. files (array<stack_file_id>) has
--- the input files, which the build must not write. Return the exit status.
-func stack_driver.build (stack_ast, string, array, array) (int) in -- ast, output, link, files
-    match ast output link files in
+-- Build output from ast in a new temporary directory. When object is true,
+-- cc does not run: the object of fasm is copied to the file output with
+-- stack_driver.publish, only when fasm succeeds. Else cc links the
+-- executable output with link (array<string>) after the object file. files
+-- (array<stack_file_id>) has the input files, which the build must not
+-- write. Return the exit status.
+func stack_driver.stage (stack_ast, string, array, array, bool) (int) in -- ast, output, link, files, object
+    match ast output link files object in
         output files stack_driver.output.check not if
             1
         else
@@ -252,12 +342,32 @@ func stack_driver.build (stack_ast, string, array, array) (int) in -- ast, outpu
                     "cannot create a temporary directory" stack_driver.error 1
                 else
                     dir "/main.asm" string.concat dir "/main.o" string.concat match asm obj in
-                        ast asm obj output link stack_driver.build.files
+                        object if
+                            ast asm obj stack_driver.assemble match status in
+                                status 0 = if obj output files stack_driver.publish else status fi
+                            end
+                        else
+                            ast asm obj output link stack_driver.build.files
+                        fi
                         asm obj dir stack_driver.cleanup
                     end
                 fi
             end
         fi
+    end
+end
+
+-- Build the executable output from ast. link and files are as in
+-- stack_driver.stage. Return the exit status.
+func stack_driver.build (stack_ast, string, array, array) (int) in -- ast, output, link, files
+    false stack_driver.stage
+end
+
+-- Build the object file output from ast with fasm. It does not run cc.
+-- files is as in stack_driver.stage. Return the exit status.
+func stack_driver.object (stack_ast, string, array) (int) in -- ast, output, files
+    match ast output files in
+        ast output string.sizeof array.init.with_sz files true stack_driver.stage
     end
 end
 

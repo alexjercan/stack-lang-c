@@ -18,20 +18,22 @@ const STACK_CMD_PARSER 4
 const STACK_CMD_PREPROCESSOR 5
 
 -- command is a STACK_CMD constant. filename "" is standard input for build,
--- and "-" is standard input for check and dump. link has the -lNAME and -LDIR
--- arguments. program has the arguments of the program of `slc run`. Both are
--- array<string>.
+-- and "-" is standard input for check and dump. assembler (-S) and object
+-- (-c) stop build after the assembly or after fasm. link has the -lNAME and
+-- -LDIR arguments. program has the arguments of the program of `slc run`.
+-- Both are array<string>.
 data stack_args
     ( int command
     , string filename
     , bool assembler
+    , bool object
     , string output
     , array link
     , array program
     )
 
 func stack_args.init.empty (int) (stack_args) in -- command
-    "" false "" string.sizeof array.init.with_sz string.sizeof array.init.with_sz
+    "" false false "" string.sizeof array.init.with_sz string.sizeof array.init.with_sz
     stack_args.init
 end
 
@@ -68,16 +70,23 @@ func stack_args.usage () () in
     "  -h, --help\n" string.stdout
     "      print this help message\n" string.stdout
     "\n" string.stdout
-    "  -a, --assembler\n" string.stdout
-    "      flag to stop on the assembler phase and write the assembly\n" string.stdout
-    "      (only for build)\n" string.stdout
+    "  -S, --assembler\n" string.stdout
+    "      stop after the assembler phase and write the assembly. Run no\n" string.stdout
+    "      tool (only for build)\n" string.stdout
+    "\n" string.stdout
+    "  -c\n" string.stdout
+    "      stop after fasm and write the object file. Do not run cc (only\n" string.stdout
+    "      for build)\n" string.stdout
     "\n" string.stdout
     "  -o FILE\n" string.stdout
-    "      the executable (default a.out), or the assembly file with -a\n" string.stdout
-    "      (default standard output). Only for build\n" string.stdout
+    "      the executable (default a.out), the assembly file with -S\n" string.stdout
+    "      (default standard output), or the object file with -c (default\n" string.stdout
+    "      the base name of the input with .o, in the current directory).\n" string.stdout
+    "      Only for build. -c with standard input needs -o\n" string.stdout
     "\n" string.stdout
     "  -lNAME, -LDIR\n" string.stdout
-    "      give the argument to cc, in order (only for build and run)\n" string.stdout
+    "      give the argument to cc, in order (only for build and run, not\n" string.stdout
+    "      with -S or -c)\n" string.stdout
     "\n" string.stdout
     "  -- PROG-ARGS...\n" string.stdout
     "      give all the next arguments to the program (only for run)\n" string.stdout
@@ -129,8 +138,10 @@ func stack_args.parse.arg (stack_args, array, int) (int) in -- args, argv, i
                 build run or match linking in
                     arg "--help" string.= arg "-h" string.= or if
                         stack_args.usage 0 sys.exit i
-                    else build arg "--assembler" string.= arg "-a" string.= or and if
+                    else build arg "--assembler" string.= arg "-S" string.= or and if
                         args true stack_args.assembler.set i 1 +
+                    else build arg "-c" string.= and if
+                        args true stack_args.object.set i 1 +
                     else build arg "-o" string.= and if
                         i 1 + argv array.count < not if "`-o` needs a file name" stack_args.fail fi
                         args stack_args.output string.len 0 > if "`-o` is given more than once" stack_args.fail fi
@@ -161,9 +172,31 @@ func stack_args.parse.arg (stack_args, array, int) (int) in -- args, argv, i
                         else
                             args arg stack_args.filename.add i 1 +
                         fi fi fi
-                    fi fi fi fi fi
+                    fi fi fi fi fi fi
                 end
             end
+        end
+    end
+end
+
+-- The default object file of `slc -c FILE`: the base name of FILE without
+-- the suffix ".stack", with the suffix ".o". It is in the current directory.
+func stack_args.object.default (string) (string) in -- filename
+    match filename in
+        filename string.len while -- start
+            dup 0 > if dup 1 - filename swp string.!! BYTE_/ = not else false fi
+        loop
+            1 -
+        pool
+        match start in filename start filename string.len start - string.substr end
+        match base in
+            base string.len 6 > if
+                base base string.len 6 - 6 string.substr ".stack" string.=
+            else
+                false
+            fi
+            if base 0 base string.len 6 - string.substr else base fi
+            ".o" string.concat
         end
     end
 end
@@ -171,11 +204,24 @@ end
 func stack_args.validate (stack_args) () in -- args
     match args in
         args stack_args.command STACK_CMD_BUILD = if
-            args stack_args.assembler args stack_args.link array.count 0 > and if
-                "`-lNAME` and `-LDIR` cannot be used with `-a, --assembler`" stack_args.fail
+            args stack_args.assembler args stack_args.object and if
+                "`-S, --assembler` and `-c` cannot be used together" stack_args.fail
             fi
-            args stack_args.assembler not args stack_args.output string.len 0 = and if
-                args "a.out" stack_args.output.set
+            args stack_args.assembler args stack_args.link array.count 0 > and if
+                "`-lNAME` and `-LDIR` cannot be used with `-S, --assembler`" stack_args.fail
+            fi
+            args stack_args.object args stack_args.link array.count 0 > and if
+                "`-lNAME` and `-LDIR` cannot be used with `-c`" stack_args.fail
+            fi
+            args stack_args.output string.len 0 = if
+                args stack_args.object if
+                    args stack_args.filename string.len 0 = if
+                        "`-c` with standard input needs `-o FILE`" stack_args.fail
+                    fi
+                    args args stack_args.filename stack_args.object.default stack_args.output.set
+                else args stack_args.assembler not if
+                    args "a.out" stack_args.output.set
+                fi fi
             fi
         else args stack_args.filename string.len 0 = if
             "`slc " args stack_args.command stack_args.command.name string.concat
@@ -355,6 +401,11 @@ func main (int, ptr) (int) in -- argc, argv
                             args stack_args.assembler if
                                 ast args stack_args.output pre stack_preprocessor.files
                                 stack_driver.assembly sys.exit
+                            fi
+
+                            args stack_args.object if
+                                ast args stack_args.output pre stack_preprocessor.files
+                                stack_driver.object sys.exit
                             fi
 
                             ast args stack_args.output args stack_args.link pre stack_preprocessor.files
