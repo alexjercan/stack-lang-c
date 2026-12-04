@@ -19,19 +19,20 @@ cp mod.stack copy.stack || exit 1
 ln -s main.stack mainlink.stack || exit 1
 
 ref=$refs/imports
-check "aliases --preprocessor" 0 "$ref/main.pre.ref" "$empty" "$slc" --preprocessor main.stack
-check "aliases --typecheck" 0 "$empty" "$empty" "$slc" --typecheck main.stack
+check "aliases dump preprocessor" 0 "$ref/main.pre.ref" "$empty" "$slc" dump preprocessor main.stack
+check "aliases check" 0 "$empty" "$empty" "$slc" check main.stack
 check "aliases executable" 43 "$empty" "$empty" run_main
-check "absolute main" 0 "$ref/main.pre.ref" "$empty" "$slc" --preprocessor "$work/main.stack"
-check "symlink main" 0 "$ref/main.pre.ref" "$empty" "$slc" --preprocessor mainlink.stack
-check "file stdin main" 0 "$ref/main.pre.ref" "$empty" "$slc" --preprocessor < main.stack
-check "pipe stdin main" 1 "$empty" "$ref/pipe-main.err.ref" piped main.stack "$slc" --typecheck
-check "fallback alias" 0 "$ref/fallback.pre.ref" "$empty" env STACK_HOME=home "$slc" --preprocessor fallback.stack
-for mode in --preprocessor --typecheck --assembler; do
-    check "copied file $mode" 1 "$empty" "$ref/copied.err.ref" "$slc" "$mode" copied.stack
-    check "duplicate const $mode" 1 "$empty" "$ref/dconst.err.ref" "$slc" "$mode" dconst.stack
+check "absolute main" 0 "$ref/main.pre.ref" "$empty" "$slc" dump preprocessor "$work/main.stack"
+check "symlink main" 0 "$ref/main.pre.ref" "$empty" "$slc" dump preprocessor mainlink.stack
+check "file stdin main" 0 "$ref/main.pre.ref" "$empty" "$slc" dump preprocessor - < main.stack
+check "pipe stdin main" 1 "$empty" "$ref/pipe-main.err.ref" piped main.stack "$slc" check -
+check "fallback alias" 0 "$ref/fallback.pre.ref" "$empty" env STACK_HOME=home "$slc" dump preprocessor fallback.stack
+for mode in "dump preprocessor" check --assembler; do
+    read -ra cmd <<< "$mode"
+    check "copied file $mode" 1 "$empty" "$ref/copied.err.ref" "$slc" "${cmd[@]}" copied.stack
+    check "duplicate const $mode" 1 "$empty" "$ref/dconst.err.ref" "$slc" "${cmd[@]}" dconst.stack
 done
-for mode in --typecheck --assembler; do
+for mode in check --assembler; do
     check "duplicate func $mode" 1 "$empty" "$ref/dfunc.err.ref" "$slc" "$mode" dfunc.stack
     check "duplicate data $mode" 1 "$empty" "$ref/ddata.err.ref" "$slc" "$mode" ddata.stack
 done

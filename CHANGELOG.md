@@ -14,12 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - @alexjercan Added hover to `stackls`
 - @alexjercan Added the Nixvim module `nixvimModules.default` for syntax and `stackls`
 - @alexjercan Added `slc build FILE ...` and `slc run FILE [-lNAME] [-LDIR] [-- PROG-ARGS...]`
+- @alexjercan Added `slc check FILE` and `slc dump lexer|parser|preprocessor FILE`
 
 ### Changed
 
 - @alexjercan Changed imports to use strings instead of names
 - @alexjercan Moved `stack.vim` to `editors/neovim/syntax/stack.vim`
 - @alexjercan `slc` rejects unknown flags and no longer gives the arguments after `--` to `cc`
+- @alexjercan Removed the flags `-l`, `-p`, `-P` and `-t` of `slc`. Use `slc check` and `slc dump`
 
 ### Fixed
 

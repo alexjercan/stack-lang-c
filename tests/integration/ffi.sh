@@ -30,8 +30,8 @@ ref=$refs/ffi
 check "C calls" 0 "$empty" "$empty" run_main
 check "GNU stack note" 0 "$empty" "$empty" gnu_stack
 check "one extrn per symbol" 0 "$ref/extrn.ref" "$empty" grep -c "^extrn 'add' as " main.asm
-check "other types --typecheck" 0 "$empty" "$empty" "$slc" --typecheck types.stack
+check "other types check" 0 "$empty" "$empty" "$slc" check types.stack
 check "other types --assembler" 0 "$empty" "$empty" assemble types
-check "bad externs --typecheck" 0 "$empty" "$empty" "$slc" --typecheck bad.stack
+check "bad externs check" 0 "$empty" "$empty" "$slc" check bad.stack
 check "bad externs --assembler" 1 "$empty" "$ref/bad.err.ref" "$slc" --assembler bad.stack
 check "bad externs default" 1 "$empty" "$ref/bad.err.ref" "$slc" bad.stack

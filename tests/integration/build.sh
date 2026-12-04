@@ -45,8 +45,8 @@ run() { ./"$1"; }
 # Normal builds. Nothing goes to stdout of slc.
 expect hello
 cp "$tmp/expect" "$tmp/expect-hello" || exit 1
-check "typecheck" 0 "$empty" "$empty" build -t hello.stack
-check "typecheck no output" 0 "$empty" "$empty" absent a.out
+check "check" 0 "$empty" "$empty" build check hello.stack
+check "check no output" 0 "$empty" "$empty" absent a.out
 check "build" 0 "$empty" "$empty" build hello.stack -o hello
 check "build run" 0 "$tmp/expect-hello" "$empty" run hello
 check "default output" 0 "$empty" "$empty" build hello.stack
@@ -54,14 +54,11 @@ check "default output run" 0 "$tmp/expect-hello" "$empty" run a.out
 check "stdin" 0 "$empty" "$empty" build -o stdin < hello.stack
 check "stdin run" 0 "$tmp/expect-hello" "$empty" run stdin
 check "replace output" 0 "$empty" "$empty" build hello.stack -o hello
-check "-l is the lexer" 0 "$empty" "$empty" cmp <("$slc" --lexer hello.stack) <("$slc" -l hello.stack)
 # `slc build ...` is the same as `slc ...`.
 check "build command" 0 "$empty" "$empty" build build hello.stack -o hello-cmd
 check "build command run" 0 "$tmp/expect-hello" "$empty" run hello-cmd
 check "build command stdin" 0 "$empty" "$empty" build build -o stdin-cmd < hello.stack
 check "build command stdin run" 0 "$tmp/expect-hello" "$empty" run stdin-cmd
-check "build command typecheck" 0 "$empty" "$empty" build build -t hello.stack
-check "build command lexer" 0 "$empty" "$empty" cmp <("$slc" --lexer hello.stack) <("$slc" build -l hello.stack)
 
 # Assembly to stdout or to a file. It needs no tools.
 mkdir "$tmp/none" || exit 1
@@ -77,6 +74,17 @@ expect 'I/O error: cannot open output file "no dir/x.asm"'
 check "assembly file missing directory" 1 "$empty" "$tmp/expect" build -a hello.stack -o 'no dir/x.asm'
 expect 'I/O error: cannot write assembly output'
 check "assembly file full" 1 "$empty" "$tmp/expect" build -a hello.stack -o /dev/full
+
+# check and dump read FILE, or stdin for `-`. They write only the result of
+# the phase to stdout, and they run no tool.
+check "check no tools" 0 "$empty" "$empty" with_path "$tmp/none" build check hello.stack
+check "check stdin" 0 "$empty" "$empty" with_path "$tmp/none" build check - < hello.stack
+for phase in lexer parser preprocessor; do
+    "$slc" dump "$phase" hello.stack > "$tmp/$phase.dump" || exit 1
+    check "dump $phase not empty" 0 "$empty" "$empty" test -s "$tmp/$phase.dump"
+    check "dump $phase no tools" 0 "$tmp/$phase.dump" "$empty" with_path "$tmp/none" build dump "$phase" hello.stack
+    check "dump $phase stdin" 0 "$tmp/$phase.dump" "$empty" build dump "$phase" - < hello.stack
+done
 
 # Arguments are literal: no shell runs.
 src='s p;$(touch pwned)`touch pwned`*.stack'
@@ -178,12 +186,42 @@ cli '`-o` needs a file name' hello.stack -o ''
 cli '`-o` is given more than once' -o a -o b hello.stack
 cli '`-L` needs a directory: use -LDIR' -L lib hello.stack
 cli '`-L` needs a directory: use -LDIR' build -L lib hello.stack
-cli '`-o` cannot be used with `-t, --typecheck`' -t hello.stack -o x
-cli '`-o` cannot be used with `-l, --lexer`' -l -o x hello.stack
-cli '`-o` cannot be used with `-P, --preprocessor`' -P -a hello.stack -o x
 cli '`-lNAME` and `-LDIR` cannot be used with `-a, --assembler`' -a -lm hello.stack
 cli '`-lNAME` and `-LDIR` cannot be used with `-a, --assembler`' -L. -a hello.stack -o x
-cli '`-lNAME` and `-LDIR` cannot be used with `-p, --parser`' build -p hello.stack -lm
+# The old phase flags are removed. Use `slc check` and `slc dump`.
+for flag in -l --lexer -p --parser -P --preprocessor -t --typecheck; do
+    cli "\`slc build\` does not support \`$flag\`" hello.stack "$flag"
+    cli "\`slc build\` does not support \`$flag\`" build "$flag" hello.stack
+done
+# check and dump need one FILE and accept no flags.
+cli '`slc check` needs an input file' check
+cli '`slc check` needs an input file' check ''
+cli '`slc dump` needs a phase: lexer, parser or preprocessor' dump
+cli '`slc dump lexer` needs an input file' dump lexer
+cli '`slc dump parser` needs an input file' dump parser
+cli '`slc dump preprocessor` needs an input file' dump preprocessor
+cli 'unknown phase of `slc dump`: `typecheck`' dump typecheck hello.stack
+cli 'unknown phase of `slc dump`: `hello.stack`' dump hello.stack
+for flag in -o -a --assembler -lm -L. -l -L -- -x --check --typecheck; do
+    cli "\`slc check\` does not support \`$flag\`" check hello.stack "$flag" x
+    cli "\`slc check\` does not support \`$flag\`" check "$flag" hello.stack
+    for phase in lexer parser preprocessor; do
+        cli "\`slc dump $phase\` does not support \`$flag\`" dump "$phase" hello.stack "$flag" x
+    done
+done
+"$slc" --help > "$tmp/usage" || exit 1
+check "usage" 0 "$empty" "$empty" test -s "$tmp/usage"
+extra() { expect "Got unexpected CLI argument: \`$1\`"; check "extra: ${*:2}" 1 "$tmp/usage" "$tmp/expect" build "${@:2}"; }
+extra x check hello.stack x
+extra - check - -
+extra hello.stack check - hello.stack
+for phase in lexer parser preprocessor; do
+    extra x dump "$phase" hello.stack x
+    extra - dump "$phase" hello.stack -
+done
+check "check help" 0 "$tmp/usage" "$empty" build check -h
+check "dump help" 0 "$tmp/usage" "$empty" build dump --help
+check "dump phase help" 0 "$tmp/usage" "$empty" build dump lexer -h
 # Unknown flags are errors. There is no passthrough to cc.
 for flag in -- --build -static -Wl,-z,now -x -; do
     cli "\`slc build\` does not support \`$flag\`" hello.stack -o x "$flag"
@@ -196,7 +234,10 @@ for flag in -o -a --assembler -l --lexer -p --parser -P --preprocessor -t --type
     cli "\`slc run\` does not support \`$flag\`" run hello.stack "$flag" x
 done
 check "cli no output" 0 "$empty" "$empty" absent x
-"$slc" --typecheck bad.stack 2> "$tmp/bad.err"
+"$slc" check bad.stack 2> "$tmp/bad.err"
+check "check compile error" 1 "$empty" "$tmp/bad.err" build check bad.stack
+sed 's/^bad\.stack:/stdin:/' "$tmp/bad.err" > "$tmp/bad-stdin.err" || exit 1
+check "check compile error stdin" 1 "$empty" "$tmp/bad-stdin.err" build check - < bad.stack
 check "compile error" 1 "$empty" "$tmp/bad.err" build bad.stack -o bad
 check "compile error output" 0 "$empty" "$empty" absent bad
 

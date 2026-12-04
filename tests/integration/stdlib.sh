@@ -29,5 +29,5 @@ check "use-panic" 1 "$ref/panic.out.ref" "$ref/panic.err.ref" run use-panic
 check "use-stdio" 0 "$ref/stdio.out.ref" "$ref/stdio.err.ref" run use-stdio
 check "use-process" 7 "$empty" "$empty" run use-process
 check "use-all" 0 "$ref/all.out.ref" "$empty" run use-all
-check "missing import" 1 "$empty" "$ref/missing.err.ref" "$slc" --typecheck missing.stack
+check "missing import" 1 "$empty" "$ref/missing.err.ref" "$slc" check missing.stack
 check "error.unwrap location" 1 "$empty" "$ref/error-unwrap.err.ref" run error-unwrap

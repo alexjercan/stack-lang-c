@@ -77,17 +77,18 @@ check() {
 }
 
 stage() {
-    local dir=$1 mode=$2 file status
+    local dir=$1 mode=$2 file status command=(dump "$2")
     local files=("$dir"/*.stack)
     [[ ${#files[@]} -gt 0 ]] || { echo "No tests in $dir" >&2; exit 1; }
+    [[ "$mode" == typecheck ]] && command=(check)
     printf '\033[33mTesting %s\033[0m\n' "$mode"
     for file in "${files[@]}"; do
         status=0
         [[ "$mode" == typecheck && -s "${file%.stack}.ref" ]] && status=1
         [[ -f "${file%.stack}.status" ]] && read -r status < "${file%.stack}.status"
-        check "$file" "${file%.stack}.ref" "$status" compiler "--$mode" "$file"
+        check "$file" "${file%.stack}.ref" "$status" compiler "${command[@]}" "$file"
         if [[ "$mode" == preprocessor && -f "${file%.stack}.status" ]]; then
-            check "$file --typecheck" "${file%.stack}.ref" "$status" compiler --typecheck "$file"
+            check "$file check" "${file%.stack}.ref" "$status" compiler check "$file"
             check "$file --assembler" "${file%.stack}.ref" "$status" compiler --assembler "$file"
         fi
     done

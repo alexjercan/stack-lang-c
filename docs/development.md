@@ -71,10 +71,8 @@ The exit status is the status of the first tool that fails, `128 + N` when
 signal `N` stops a tool, and `127` when a tool is not found or cannot run.
 When an earlier phase fails, no tool runs.
 
-`-l`, `-p`, `-P` and `-t` stop after a phase and write no file. `-o` cannot
-be used with them. `-lNAME` and `-LDIR` are only for the executable, so they
-cannot be used with these flags or with `-a`. `-l` without a name is the
-lexer flag. Other arguments that start with `-` are errors: `slc` gives no
+`-lNAME` and `-LDIR` are only for the executable, so they cannot be used
+with `-a`. Other arguments that start with `-` are errors: `slc` gives no
 other arguments to `cc`.
 
 The output (the executable or the assembly file) must not be a source file
@@ -95,7 +93,28 @@ environment of `slc`. The exit status of `slc` is the exit status of the
 program, or `128 + N` when signal `N` stops it. After a successful build the
 directory and the executable are kept. When the build fails, `slc` removes
 them and exits with the status of the build. `run` needs an input file and
-does not accept `-o`, `-a` or the phase flags.
+does not accept `-o` or `-a`.
+
+## Check programs and dump phases
+
+```fish
+out/slc check main.stack
+out/slc dump lexer main.stack
+out/slc dump parser - < main.stack
+out/slc dump preprocessor main.stack
+```
+
+`slc check FILE` runs the lexer, the parser, the preprocessor and the type
+checker. It writes no file and runs no tool. The exit status is `0` when the
+program is correct, else `1` with the diagnostics on stderr.
+
+`slc dump lexer|parser|preprocessor FILE` stops after the phase and writes
+its result to stdout. Errors of the phase and of earlier phases go to stderr.
+
+Both commands need one `FILE`. Use `-` for stdin. They accept no other
+arguments: `-o`, `-a`, `-lNAME`, `-LDIR` and `--` are errors. They replace
+the removed flags `-l, --lexer`, `-p, --parser`, `-P, --preprocessor` and
+`-t, --typecheck`.
 
 `make examples` builds the examples with the driver. The Makefile gives the
 `pkg-config` flags of raylib to the raylib example only.
