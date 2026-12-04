@@ -432,20 +432,39 @@ func stack_context.init.base.float (array) () in -- symbols
     end
 end
 
-func stack_context.append.data (stack_context, stack_context_data) () in
-    stack_context_data.& -- ctx, ptr
-    STACK_CONTEXT_SYMBOL_DATA swp -- ctx, kind, ptr
-    stack_context_symbol.init -- ctx, sym
-    swp stack_context.symbols swp -- arr, sym
-    stack_context_symbol.& array.append unwrap -- ()
+-- The symbol block is copied into the symbols, so it is freed. The data and
+-- func blocks stay: the symbols point to them.
+func stack_context.append.data (stack_context, stack_context_data) () in -- ctx, data
+    match ctx d in
+        STACK_CONTEXT_SYMBOL_DATA d stack_context_data.& stack_context_symbol.init stack_context_symbol.&
+        match sym in ctx stack_context.symbols sym array.append unwrap sym ptr.free end
+    end
 end
 
-func stack_context.append.func (stack_context, stack_context_func) () in
-    stack_context_func.& -- ctx, ptr
-    STACK_CONTEXT_SYMBOL_FUNC swp -- ctx, kind, ptr
-    stack_context_symbol.init -- ctx, sym
-    swp stack_context.symbols swp -- arr, sym
-    stack_context_symbol.& array.append unwrap -- ()
+func stack_context.append.func (stack_context, stack_context_func) () in -- ctx, func
+    match ctx f in
+        STACK_CONTEXT_SYMBOL_FUNC f stack_context_func.& stack_context_symbol.init stack_context_symbol.&
+        match sym in ctx stack_context.symbols sym array.append unwrap sym ptr.free end
+    end
+end
+
+-- Free the items and the header of an array that the type checker made with
+-- array.init.with_sz or array.copy. Do not use it for a field of a data value
+-- or for an item of an array: their header is not a block.
+func stack_context.array.free (array) () in
+    match xs in xs array.items ptr.free xs array.& ptr.free end
+end
+
+-- Free the func of a match bind (ptr to stack_context_func). match.init made
+-- its args and rets, so their items are owned. The name is from the AST.
+func stack_context.bind_func.free (ptr) () in
+    match p in
+        p stack_context_func.* match fn in
+            fn stack_context_func.args array.items ptr.free
+            fn stack_context_func.rets array.items ptr.free
+        end
+        p ptr.free
+    end
 end
 
 func stack_context_symbol.name (stack_context_symbol) (string) in
@@ -633,7 +652,8 @@ func stack_context.typecheck.expr.name.infer (stack_context, array, array, array
                     ctx formal stack_context.has_data not if
                         -- if arg is `a` generic
                         map formal string_tuple.get not if
-                            pop map formal actual string_tuple.init string_tuple.& array.append
+                            pop formal actual string_tuple.init string_tuple.&
+                            match t in map t array.append t ptr.free end
                         else
                             actual swp string.=
                         fi
@@ -683,6 +703,7 @@ func stack_context.typecheck.expr.name.stack_add (array, array, array) () in -- 
             1 +
         pool pop
         stack result array.extend unwrap
+        result stack_context.array.free
     end
 end
 
@@ -741,7 +762,10 @@ func stack_context.typecheck.expr.name (stack_context, array, stack_ast_node) ()
 
             swp pop -- node, ctx, map, stack, rets
             rot -- node, ctx, stack, rets, map
-            stack_context.typecheck.expr.name.stack_add -- node, ctx
+            match stack rets map in
+                stack rets map stack_context.typecheck.expr.name.stack_add -- node, ctx
+                map stack_context.array.free
+            end
             pop pop -- ()
         else
             pop -- stack, node, ctx
@@ -809,11 +833,13 @@ func stack_context.typecheck.expr.cond (stack_context, array, stack_ast_cond) ()
         swp rot4' -- ctx, stack, cond, stack'
         rot swp -- ctx, cond, stack, stack'
 
-        dup2 array.string.= not if -- ctx, cond, stack, stack'
-            stack_context.typecheck.branch.showf
-        else
-            pop pop pop pop
-        fi -- ()
+        -- stack' is the copy of the else branch. The caller keeps stack.
+        match ctx cond stack stack' in
+            stack stack' array.string.= not if
+                ctx cond stack stack' stack_context.typecheck.branch.showf
+            fi
+            stack' stack_context.array.free
+        end
     fi -- ()
 end
 
@@ -840,11 +866,16 @@ func stack_context.typecheck.match.init (stack_context, array, array) (bool) in 
                     " is already defined\n" string.concat stack_context.showf
                     false bound
                 else
-                    ctx bind stack_ast_node.value
                     string.sizeof array.init.with_sz
                     string.sizeof array.init.with_sz
                     dup stack array.last unwrap array.append unwrap
-                    stack_context_func.init stack_context.append.func
+                    match args rets in
+                        -- The func gets a copy of the headers. The items
+                        -- stay until stack_context.bind_func.free.
+                        ctx bind stack_ast_node.value args rets stack_context_func.init stack_context.append.func
+                        args array.& ptr.free
+                        rets array.& ptr.free
+                    end
                     stack array.pop unwrap
                     true bound 1 +
                 fi
@@ -857,11 +888,13 @@ func stack_context.typecheck.match.init (stack_context, array, array) (bool) in 
                 -- of a binding symbol is the stack type that it removed.
                 ctx stack_context.symbols match symbols in
                     0 while dup bound < loop
-                        stack
                         symbols array.last unwrap stack_context_symbol.* stack_context_symbol.symbol
-                        stack_context_func.* stack_context_func.rets 0 array.get unwrap
-                        symbols array.pop unwrap
-                        array.append unwrap
+                        match p in
+                            stack p stack_context_func.* stack_context_func.rets 0 array.get unwrap
+                            array.append unwrap
+                            symbols array.pop unwrap
+                            p stack_context.bind_func.free
+                        end
                         1 +
                     pool pop
                 end
@@ -891,12 +924,18 @@ func stack_context.typecheck.match.capture (stack_context, array) () in -- ctx, 
     end
 end
 
+-- Remove the symbols of binds and free their funcs. The symbols are the last
+-- ones: the body removed the symbols of its own matches.
 func stack_context.typecheck.match.clear (stack_context, array) () in -- ctx, binds
     match ctx binds in
-        0 while dup binds array.count < loop
-            ctx stack_context.symbols array.pop unwrap
-            1 +
-        pool pop
+        ctx stack_context.symbols match symbols in
+            0 while dup binds array.count < loop
+                symbols array.last unwrap stack_context_symbol.* stack_context_symbol.symbol
+                symbols array.pop unwrap
+                stack_context.bind_func.free
+                1 +
+            pool pop
+        end
     end
 end
 
@@ -978,8 +1017,11 @@ func stack_context.typecheck.expr.while (stack_context, array, stack_ast_while) 
                 stack'' stack' array.string.= not if
                     ctx ast stack'' stack' stack_context.typecheck.while.showf
                 fi
+                stack'' stack_context.array.free
             end
         fi
+        -- stack' and stack'' are copies. The caller keeps stack.
+        stack' stack_context.array.free
     end
 end
 
@@ -1090,11 +1132,15 @@ func stack_context.typecheck.func' (stack_context, stack_ast_func) () in -- ctx,
     stack_params.node_to_string -- ctx, stack, func, stack'
     swp rot' -- ctx, func, stack, stack'
 
-    dup2 array.string.= not if -- ctx, func, stack, stack'
-        stack_context.typecheck.rets.showf
-    else
-        pop pop pop pop
-    fi -- ()
+    -- Both stacks are from stack_params.node_to_string and only this func
+    -- has them.
+    match ctx f stack stack' in
+        stack stack' array.string.= not if
+            ctx f stack stack' stack_context.typecheck.rets.showf
+        fi
+        stack stack_context.array.free
+        stack' stack_context.array.free
+    end
 end
 
 func stack_context.typecheck.func (stack_context, stack_ast) () in -- ctx, ast
