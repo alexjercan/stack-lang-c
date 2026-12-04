@@ -1,0 +1,780 @@
+@import "stdlib"
+@import "cstr"
+@import "stack/parser"
+
+-- Format the tokens of one source file. The parser is used only to validate
+-- syntax, without resolving imports or running later compiler phases.
+
+-- Byte range of one token, and the number of LF bytes before and in it.
+-- close is the index of the closer of a block opener (in, if, while), else
+-- -1. role is a STACK_FORMAT_ROLE constant.
+data stack_format_token (int kind, int start, int stop, int gap, int breaks, int close, int role)
+
+-- An else-if chain is `else COND if ... fi fi`, where COND is one line of
+-- ordinary tokens. Its else does not indent, COND and the if join the else,
+-- and the outer fi joins the inner fi.
+const STACK_FORMAT_ROLE_NONE       0
+const STACK_FORMAT_ROLE_CHAIN_ELSE 1
+const STACK_FORMAT_ROLE_CHAIN_COND 2
+const STACK_FORMAT_ROLE_CHAIN_FI   3
+
+func stack_format.newlines (string, int, int) (int) in -- source, start, stop
+    match source start stop in
+        0 start while dup stop < loop
+            match n i in
+                source i string.!! BYTE_\N = if n 1 + else n fi
+                i 1 +
+            end
+        pool pop
+    end
+end
+
+func stack_format.tokens (string, array) (array) in -- source, spans
+    match source spans in
+        stack_format_token.sizeof array.init.with_sz match tokens in
+            tokens spans array.count array.reserve'
+            0 0 while dup spans array.count < loop -- prev, i
+                match prev i in
+                    spans i array.get unwrap stack_lexer_span.* match span in
+                        span stack_lexer_span.start span stack_lexer_span.stop match start stop in
+                            span stack_lexer_span.kind start stop
+                            source prev start stack_format.newlines
+                            source start stop stack_format.newlines
+                            -1 STACK_FORMAT_ROLE_NONE
+                            stack_format_token.init stack_format_token.& match entry in
+                                tokens entry array.append unwrap
+                                entry ptr.free
+                            end
+                            stop i 1 +
+                        end
+                    end
+                end
+            pool pop2
+            tokens
+        end
+    end
+end
+
+func stack_format.tokens.at (array, int) (stack_format_token) in
+    array.get unwrap stack_format_token.*
+end
+
+func stack_format.expr (int) (bool) in
+    match kind in
+        kind STACK_TOKEN_NAME = kind STACK_TOKEN_NUMBER = or
+        kind STACK_TOKEN_FLOAT = or kind STACK_TOKEN_STRING = or
+        kind STACK_TOKEN_BOOLEAN = or
+    end
+end
+
+-- A single line of ordinary condition tokens can join its delimiters. A
+-- comment, a nested block or multiple lines of condition tokens cannot.
+func stack_format.while.inline (array, int) (bool) in
+    match tokens i in
+        i 1 + match first in
+            first while
+                dup match j in
+                    tokens j stack_format.tokens.at match tok in
+                        tok stack_format_token.kind stack_format.expr
+                        tok stack_format_token.breaks 0 = and
+                        j first = tok stack_format_token.gap 0 = or and
+                    end
+                end
+            loop
+                1 +
+            pool
+            tokens swp stack_format.tokens.at stack_format_token.kind STACK_TOKEN_LOOP =
+        end
+    end
+end
+
+func stack_format.opens.block (int) (bool) in
+    match kind in kind STACK_TOKEN_IN = kind STACK_TOKEN_IF = or kind STACK_TOKEN_WHILE = or end
+end
+
+func stack_format.closes.block (int) (bool) in
+    match kind in kind STACK_TOKEN_END = kind STACK_TOKEN_FI = or kind STACK_TOKEN_POOL = or end
+end
+
+-- Set close for each block opener. The parser accepted the tokens, so each
+-- closer has an opener.
+func stack_format.pair (array) () in -- tokens
+    match tokens in
+        int.sizeof array.init.with_sz match open in
+            0 while dup tokens array.count < loop
+                match i in
+                    tokens i stack_format.tokens.at stack_format_token.kind match kind in
+                        kind stack_format.opens.block if
+                            open i int.& array.append unwrap
+                        else kind stack_format.closes.block open array.count 0 > and if
+                            open array.last unwrap int.* 0 + match o in
+                                open array.pop pop
+                                tokens o stack_format.tokens.at i 0 + stack_format_token.close.set
+                            end
+                        fi fi
+                    end
+                    i 1 +
+                end
+            pool pop
+            open array.items ptr.free
+            open array.& ptr.free
+        end
+    end
+end
+
+-- A block is compact when all its tokens after the opener, up to and
+-- including the closer, are on the line of the opener.
+func stack_format.compact (array, int) (bool) in -- tokens, opener
+    match tokens o in
+        tokens o stack_format.tokens.at stack_format_token.close 0 + match c in
+            true o 1 + while dup c <= loop -- ok, j
+                match ok j in
+                    tokens j stack_format.tokens.at match tok in
+                        ok tok stack_format_token.gap 0 = and tok stack_format_token.breaks 0 = and
+                    end
+                    j 1 +
+                end
+            pool pop
+        end
+    end
+end
+
+-- The index of the first token after else that is not an ordinary token. A
+-- closer always follows else, so the scan stops in the tokens.
+func stack_format.chain.if (array, int) (int) in -- tokens, else
+    match tokens e in
+        e 1 + while tokens over stack_format.tokens.at stack_format_token.kind stack_format.expr loop 1 + pool
+    end
+end
+
+-- The condition is one line and the if joins it, as for the if join rule.
+func stack_format.chain.cond (array, int, int) (bool) in -- tokens, else, if
+    match tokens e k in
+        true e 1 + while dup k < loop -- ok, j
+            match ok j in
+                tokens j stack_format.tokens.at match tok in
+                    ok tok stack_format_token.breaks 0 = and
+                    j e 1 + = tok stack_format_token.gap 0 = or and
+                end
+                j 1 +
+            end
+        pool pop
+        k e 1 + = tokens k stack_format.tokens.at stack_format_token.gap 1 <= or and
+    end
+end
+
+-- The inner fi must be followed by the outer fi, with no comment between.
+func stack_format.chain (array, int, int) (bool) in -- tokens, else, if
+    match tokens e k in
+        tokens k stack_format.tokens.at match tok in
+            tok stack_format_token.kind STACK_TOKEN_IF = if
+                tokens e k stack_format.chain.cond
+                tokens tok stack_format_token.close 1 + stack_format.tokens.at stack_format_token.kind STACK_TOKEN_FI = and
+            else false fi
+        end
+    end
+end
+
+func stack_format.role.set (array, int, int) () in -- tokens, i, role
+    match tokens i role in tokens i stack_format.tokens.at role stack_format_token.role.set end
+end
+
+func stack_format.chain.mark (array, int, int) () in -- tokens, else, if
+    match tokens e k in
+        tokens e STACK_FORMAT_ROLE_CHAIN_ELSE stack_format.role.set
+        e 1 + while dup k <= loop
+            match j in tokens j STACK_FORMAT_ROLE_CHAIN_COND stack_format.role.set j 1 + end
+        pool pop
+        tokens tokens k stack_format.tokens.at stack_format_token.close 1 +
+        STACK_FORMAT_ROLE_CHAIN_FI stack_format.role.set
+    end
+end
+
+-- Mark the else-if chains. Run after stack_format.pair.
+func stack_format.roles (array) () in -- tokens
+    match tokens in
+        0 while dup tokens array.count < loop
+            match i in
+                tokens i stack_format.tokens.at stack_format_token.kind STACK_TOKEN_ELSE = if
+                    tokens i stack_format.chain.if match k in
+                        tokens i k stack_format.chain if tokens i k stack_format.chain.mark fi
+                    end
+                fi
+                i 1 +
+            end
+        pool pop
+    end
+end
+
+func stack_format.data.multiline (array, int) (bool) in
+    match tokens i in
+        false i 1 + true while loop
+            match multiline j in
+                tokens j stack_format.tokens.at match tok in
+                    multiline tok stack_format_token.gap 0 > or
+                    tok stack_format_token.breaks 0 > or
+                    j 1 + tok stack_format_token.kind STACK_TOKEN_RPAREN = not
+                end
+            end
+        pool pop
+    end
+end
+
+-- Append raw bytes to a growable buffer. Token text is copied, never rebuilt
+-- from its kind or decoded value.
+func stack_format.append (array, ptr, int) () in
+    match out p n in
+        out array.count 0 + match at in
+            out at n + array.reserve'
+            out array.items at ptr.+ p n ptr.@ pop
+            out at n + array.count.set
+        end
+    end
+end
+
+func stack_format.append.string (array, string) () in
+    match out s in out s string.str s string.len stack_format.append end
+end
+
+func stack_format.indent (array, int) () in
+    match out depth in
+        0 while dup depth < loop
+            out "    " stack_format.append.string
+            1 +
+        pool pop
+    end
+end
+
+-- depth is the current block depth. A header can suppress source line breaks
+-- where there is no intervening comment. break_next forces a new line after
+-- a block boundary, except for a comment attached to that boundary.
+-- compact_end is the index of the closer of the current compact block, or -1.
+-- The tokens up to it join with one space, and it does not force a new line.
+data stack_format_layout
+    ( int depth
+    , int header
+    , bool multiline_data
+    , bool break_next
+    , int compact_end
+    )
+
+func stack_format.top_level (int) (bool) in
+    match kind in
+        kind STACK_TOKEN_FUNC = kind STACK_TOKEN_DATA = or
+        kind STACK_TOKEN_CONST = or kind STACK_TOKEN_IMPORT = or
+        kind STACK_TOKEN_EXTERN = or
+    end
+end
+
+func stack_format.dedent (int) (bool) in
+    match kind in
+        kind STACK_TOKEN_END = kind STACK_TOKEN_FI = or
+        kind STACK_TOKEN_ELSE = or kind STACK_TOKEN_POOL = or
+        kind STACK_TOKEN_LOOP = or
+    end
+end
+
+func stack_format.data.break (array, int) (bool) in
+    match tokens i in
+        tokens i stack_format.tokens.at match tok in
+            tok stack_format_token.kind match kind in
+                kind STACK_TOKEN_LPAREN = kind STACK_TOKEN_RPAREN = or if
+                    true
+                else kind STACK_TOKEN_COMMA = if
+                    -- Keep a trailing comma before a comment attached to
+                    -- the preceding field. Moving it would move that comment.
+                    tokens i 1 + stack_format.tokens.at match next in
+                        tok stack_format_token.gap 0 =
+                        next stack_format_token.kind STACK_TOKEN_COMMENT = and
+                        next stack_format_token.gap 0 = and not
+                    end
+                else false fi fi
+            end
+        end
+    end
+end
+
+-- A token in a compact block, or the condition, if or outer fi of an else-if
+-- chain, joins the previous token.
+func stack_format.joined (stack_format_layout, stack_format_token, int) (bool) in -- layout, tok, i
+    match layout tok i in
+        tok stack_format_token.role STACK_FORMAT_ROLE_CHAIN_COND =
+        tok stack_format_token.role STACK_FORMAT_ROLE_CHAIN_FI = or
+        layout stack_format_layout.compact_end i >= or
+    end
+end
+
+-- Source gaps are zero, one line break, or at most one blank line. Forced
+-- breaks use the same cap, including when both tokens were on one line.
+func stack_format.breaks (stack_format_layout, array, int, int) (int) in
+    match layout tokens i prev in
+        tokens i stack_format.tokens.at match tok in
+            tok stack_format_token.kind tok stack_format_token.gap match kind gap in
+                kind STACK_TOKEN_COMMENT = if
+                    gap
+                else prev STACK_TOKEN_COMMENT = if
+                    gap 0 = if 1 else gap fi
+                else layout tok i stack_format.joined if
+                    0
+                else
+                    kind stack_format.dedent
+                    kind STACK_TOKEN_LOOP = layout stack_format_layout.header STACK_TOKEN_WHILE = and not and
+                    kind stack_format.top_level or
+                    layout stack_format_layout.break_next or
+                    layout stack_format_layout.multiline_data if tokens i stack_format.data.break else false fi or
+                    if
+                        gap 0 = if 1 else gap fi
+                    else
+                        layout stack_format_layout.header 0 = not
+                        kind STACK_TOKEN_IF = prev stack_format.expr and gap 1 <= and or
+                        if 0 else gap fi
+                    fi
+                fi fi fi
+                dup 2 > if pop 2 fi
+            end
+        end
+    end
+end
+
+func stack_format.space (stack_format_layout, int, int) (bool) in
+    match layout prev kind in
+        kind STACK_TOKEN_COMMENT = if
+            true
+        else
+            kind STACK_TOKEN_COMMA = kind STACK_TOKEN_RPAREN = or not
+            prev STACK_TOKEN_LPAREN = layout stack_format_layout.multiline_data not and not and
+        fi
+    end
+end
+
+func stack_format.before (stack_format_layout, array, int, int) () in
+    match layout tokens i kind in
+        -- The outer fi of an else-if chain closes no indent: its else did not
+        -- open one.
+        kind stack_format.dedent
+        tokens i stack_format.tokens.at stack_format_token.role STACK_FORMAT_ROLE_CHAIN_FI = not and if
+            layout layout stack_format_layout.depth 1 - stack_format_layout.depth.set
+        fi
+        kind STACK_TOKEN_DATA = if
+            layout STACK_TOKEN_DATA stack_format_layout.header.set
+            layout tokens i stack_format.data.multiline stack_format_layout.multiline_data.set
+        fi
+        layout stack_format_layout.multiline_data kind STACK_TOKEN_LPAREN = and if
+            layout layout stack_format_layout.depth 1 + stack_format_layout.depth.set
+        fi
+    end
+end
+
+func stack_format.after (stack_format_layout, array, int, int) () in
+    match layout tokens i kind in
+        kind STACK_TOKEN_FUNC = kind STACK_TOKEN_MATCH = or
+        kind STACK_TOKEN_IMPORT = or kind STACK_TOKEN_EXTERN = or if
+            layout kind stack_format_layout.header.set
+        fi
+
+        kind STACK_TOKEN_IN = kind STACK_TOKEN_LOOP = or
+        kind STACK_TOKEN_STRING = if
+            layout stack_format_layout.header STACK_TOKEN_IMPORT =
+            layout stack_format_layout.header STACK_TOKEN_EXTERN = or
+        else false fi or if
+            layout 0 stack_format_layout.header.set
+        fi
+
+        kind STACK_TOKEN_RPAREN = layout stack_format_layout.header STACK_TOKEN_DATA = and if
+            layout stack_format_layout.multiline_data if
+                layout layout stack_format_layout.depth 1 - stack_format_layout.depth.set
+            fi
+            layout false stack_format_layout.multiline_data.set
+            layout 0 stack_format_layout.header.set
+        fi
+
+        kind STACK_TOKEN_WHILE = if
+            tokens i stack_format.while.inline if
+                layout STACK_TOKEN_WHILE stack_format_layout.header.set
+            fi
+        fi
+        kind STACK_TOKEN_IN = kind STACK_TOKEN_IF = or kind STACK_TOKEN_ELSE = or
+        kind STACK_TOKEN_WHILE = or kind STACK_TOKEN_LOOP = or
+        tokens i stack_format.tokens.at stack_format_token.role STACK_FORMAT_ROLE_CHAIN_ELSE = not and
+        match opens in
+            opens if layout layout stack_format_layout.depth 1 + stack_format_layout.depth.set fi
+            layout opens kind STACK_TOKEN_WHILE = layout stack_format_layout.header STACK_TOKEN_WHILE = and not and
+            kind STACK_TOKEN_END = or kind STACK_TOKEN_FI = or kind STACK_TOKEN_POOL = or
+            stack_format_layout.break_next.set
+        end
+
+        -- Code after the closer of a compact block can stay on its line.
+        layout stack_format_layout.compact_end i = if
+            layout -1 stack_format_layout.compact_end.set
+            layout false stack_format_layout.break_next.set
+        else layout stack_format_layout.compact_end 0 < kind stack_format.opens.block and if
+            tokens i stack_format.compact if
+                layout tokens i stack_format.tokens.at stack_format_token.close 0 + stack_format_layout.compact_end.set
+            fi
+        fi fi
+    end
+end
+
+func stack_format.render (string, array) (string) in
+    match source tokens in
+        1 array.init.with_sz 0 0 false false -1 stack_format_layout.init match out layout in
+            STACK_TOKEN_EOF 0 while dup tokens array.count < loop
+                match prev i in
+                    tokens i stack_format.tokens.at match tok in
+                        tok stack_format_token.kind match kind in
+                            layout tokens i kind stack_format.before
+                            i 0 > if
+                                layout tokens i prev stack_format.breaks match n in
+                                    n 0 > if
+                                        out "\n" stack_format.append.string
+                                        n 2 = if out "\n" stack_format.append.string fi
+                                        out layout stack_format_layout.depth stack_format.indent
+                                    else layout prev kind stack_format.space if
+                                        out " " stack_format.append.string
+                                    fi fi
+                                end
+                            fi
+                            out source string.str tok stack_format_token.start ptr.+
+                            tok stack_format_token.stop tok stack_format_token.start - stack_format.append
+                            layout tokens i kind stack_format.after
+                            kind i 1 +
+                        end
+                    end
+                end
+            pool pop2
+            out array.count 0 > if out "\n" stack_format.append.string fi
+            out array.count out array.items string.init
+            out array.& ptr.free
+        end
+    end
+end
+
+func stack_format.error (string, string) (bool) in -- path, message
+    match path message in
+        path string.stderr ": " string.stderr message string.stderr "\n" string.stderr false
+    end
+end
+
+const STACK_FORMAT_MODE_BITS 4095
+const STACK_FORMAT_ID_BITS 4294967295
+const STACK_FORMAT_CHUNK 4096
+
+func stack_format.regular (ptr) (bool) in
+    STAT_MODE_OFF ptr.+ int.* S_IFMT & S_IFREG =
+end
+
+func stack_format.permissions (ptr) (int) in
+    STAT_MODE_OFF ptr.+ int.* STACK_FORMAT_MODE_BITS &
+end
+
+-- Compare device, inode, link count, mode, owner, size, mtime and ctime.
+-- Do not compare atime: our own reads can change it.
+func stack_format.same (ptr, ptr) (bool) in
+    match before after in
+        before after STAT_GID_OFF 4 + ptr.memcmp 0 =
+        before STAT_SIZE_OFF ptr.+ after STAT_SIZE_OFF ptr.+ 8 ptr.memcmp 0 = and
+        before STAT_MTIME_OFF ptr.+ after STAT_MTIME_OFF ptr.+
+        STAT_CTIME_NS_OFF STAT_MTIME_OFF - 8 + ptr.memcmp 0 = and
+    end
+end
+
+func stack_format.read.chunk (int, ptr) (int) in
+    match fd buf in
+        fd buf STACK_FORMAT_CHUNK sys.read while dup EINTR = loop
+            pop fd buf STACK_FORMAT_CHUNK sys.read
+        pool
+    end
+end
+
+-- Use a growable buffer rather than concatenating all prior read chunks.
+func stack_format.read (int) (string, bool) in
+    match fd in
+        1 array.init.with_sz STACK_FORMAT_CHUNK ptr.alloc match out buf in
+            fd buf stack_format.read.chunk while dup 0 > loop
+                out buf rot stack_format.append
+                fd buf stack_format.read.chunk
+            pool
+            0 = match ok in
+                out array.count out array.items string.init ok
+            end
+            out array.& ptr.free
+            buf ptr.free
+        end
+    end
+end
+
+func stack_format.content.same (int, string) (bool) in
+    match fd original in
+        STACK_FORMAT_CHUNK ptr.alloc match buf in
+            0 true true while loop
+                match pos _same in
+                    fd buf stack_format.read.chunk match n in
+                        n 0 > pos n + original string.len <= and if
+                            pos n + buf original string.str pos ptr.+ n ptr.memcmp 0 = dup
+                        else
+                            pos n 0 = false
+                        fi
+                    end
+                end
+            pool
+            match pos same in pos original string.len = same and end
+            buf ptr.free
+        end
+    end
+end
+
+-- Retry interrupted writes and finish short writes to the new inode.
+func stack_format.write (int, string) (bool) in
+    match fd text in
+        0 true while
+            match pos ok in pos ok ok pos text string.len < and end
+        loop
+            match pos _ok in
+                fd text string.str pos ptr.+ text string.len pos - sys.write match n in
+                    n EINTR = if pos true
+                    else n 0 > if pos n + true else pos false fi fi
+                end
+            end
+        pool swp pop
+    end
+end
+
+func stack_format.stage.prefix (string) (string) in
+    match path in
+        path string.len while
+            dup 0 > if dup 1 - path swp string.!! BYTE_/ = not else false fi
+        loop
+            1 -
+        pool
+        path 0 rot string.substr match directory in
+            directory ".slc-fmt-" string.concat
+            directory string.str ptr.free
+        end
+    end
+end
+
+-- A new file next to the destination, never opened through a symlink.
+func stack_format.stage (string) (ptr, int) in
+    stack_format.stage.prefix match prefix in
+        ptr.null EEXIST 0 while
+            match p fd tries in p fd tries fd EEXIST = tries 16 < and end
+        loop
+            match _p _fd tries in
+                8 os.random.hex match hex ok in
+                    ok if
+                        prefix hex string.concat match name in
+                            name cstr.from pop
+                            name string.str ptr.free
+                        end
+                        hex string.str ptr.free
+                        match p in
+                            p O_WRONLY O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC | O_0600 sys.open match fd in
+                                fd 0 < if p ptr.free ptr.null else p fi
+                                fd
+                            end
+                        end
+                    else ptr.null -1 fi
+                end
+                tries 1 +
+            end
+        pool pop
+        prefix string.str ptr.free
+    end
+end
+
+-- True when the file has no extended attribute that this process can list,
+-- for example an ACL or a security label. A file system without extended
+-- attributes has none. Any other error counts as an attribute.
+func stack_format.xattr.none (int) (bool) in -- fd
+    ptr.null 0 sys.flistxattr match n in n 0 = n EOPNOTSUPP = or end
+end
+
+func stack_format.owner (ptr) (int, int) in
+    match stat in
+        stat STAT_UID_OFF ptr.+ int.* STACK_FORMAT_ID_BITS &
+        stat STAT_GID_OFF ptr.+ int.* STACK_FORMAT_ID_BITS &
+    end
+end
+
+func stack_format.stage.mode (int, ptr) (bool) in
+    match fd before in
+        STAT_SIZE ptr.alloc match after in
+            fd after sys.fstat 0 = if
+                before stack_format.owner after stack_format.owner match uid gid actual_uid actual_gid in
+                    uid actual_uid = gid actual_gid = and if true
+                    else fd uid gid sys.fchown 0 = fi
+                end
+                if
+                    fd before stack_format.permissions sys.fchmod 0 = if
+                        fd after sys.fstat 0 =
+                        before stack_format.permissions after stack_format.permissions = and
+                    else false fi
+                else false fi
+            else false fi
+            after ptr.free
+        end
+    end
+end
+
+-- Confirm that the path is still the observed inode and that all bytes match.
+-- The final lstat also catches a metadata or path change during the reread.
+func stack_format.unchanged (ptr, string, ptr) (bool) in -- path, original, original stat
+    match p original before in
+        p O_RDONLY O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC | 0 sys.open match fd in
+            fd 0 < if false else
+                STAT_SIZE ptr.alloc match after in
+                    fd after sys.fstat 0 = if
+                        before after stack_format.same if
+                            fd original stack_format.content.same
+                        else false fi
+                    else false fi
+                    fd stdlib.fclose and
+                    if
+                        p after sys.lstat 0 =
+                        before after stack_format.same and
+                    else false fi
+                    after ptr.free
+                end
+            fi
+        end
+    end
+end
+
+-- Write text to the staged file and give it the owner and mode of the
+-- source. A new file can get extended attributes from its directory, for
+-- example a default ACL. Refuse them: they are not the metadata of the source.
+func stack_format.stage.fill (string, int, string, ptr) (bool) in -- path, fd, text, stat
+    match path fd text before in
+        fd text stack_format.write not if path "cannot write staged output" stack_format.error
+        else fd before stack_format.stage.mode not if path "cannot copy the owner and mode to staged output" stack_format.error
+        else fd stack_format.xattr.none not if path "staged output has extended attributes" stack_format.error
+        else fd sys.fsync 0 = not if path "cannot write staged output" stack_format.error
+        else true fi fi fi fi
+    end
+end
+
+-- The staged file is private (0600) until it has all the bytes. The recheck
+-- and the rename are separate steps, so a writer that changes the file
+-- between them loses its change. A crash can leave a staged file.
+func stack_format.replace (string, ptr, string, string, ptr) (bool) in -- path, cpath, original, text, stat
+    match path p original text before in
+        path stack_format.stage match staged fd in
+            fd 0 < if path "cannot create staged output" stack_format.error
+            else
+                path fd text before stack_format.stage.fill
+                fd stdlib.fclose match filled closed in
+                    filled closed not and if path "cannot write staged output" stack_format.error pop fi
+                    filled closed and
+                end
+                if
+                    p original before stack_format.unchanged if
+                        -- rename is atomic. POSIX does not make the preceding
+                        -- comparison and rename one atomic operation.
+                        staged p sys.rename 0 = dup not if
+                            path "cannot replace file" stack_format.error pop
+                        fi
+                    else path "file changed before replacement" stack_format.error fi
+                else false fi
+                dup not if
+                    staged sys.unlink 0 = not if
+                        path "cannot remove staged output" stack_format.error pop
+                    fi
+                fi
+                staged ptr.free
+            fi
+        end
+    end
+end
+
+-- A rename would separate the names of a hard-linked file and drop the
+-- extended attributes of the source. Refuse these files.
+func stack_format.replaceable (string, int, ptr) (bool) in -- path, fd, stat
+    match path fd before in
+        before STAT_NLINK_OFF ptr.+ int.* 1 = not if
+            path "cannot format a file with multiple hard links" stack_format.error
+        else fd stack_format.xattr.none not if
+            path "cannot format a file with extended attributes" stack_format.error
+        else true fi fi
+    end
+end
+
+-- Parse the source and capture the spans of its tokens and comments. The
+-- parser gets a copy of the lexer, so the capture is set first. capture is
+-- the address of spans: the caller frees spans.
+func stack_format.valid (string, string, array) (bool) in -- source, path, spans
+    match source path spans in
+        source path stack_lexer.init.with_buffer match lexer in
+            lexer spans array.& stack_lexer.capture.set
+            lexer stack_parser.init.with_lexer match parser in
+                parser stack_parser.parse swp pop
+                dup not if parser stack_parser.diag stack_diagnostic.stderr fi
+            end
+        end
+    end
+end
+
+func stack_format.file.read (string, ptr, bool, int, ptr) (bool) in -- path, cpath, check, source fd, stat
+    match path p check fd before in
+        fd before sys.fstat 0 = before stack_format.regular and not if
+            path "cannot read a non-regular file" stack_format.error
+        else
+            fd stack_format.read match source read_ok in
+                read_ok not if path "cannot read file" stack_format.error
+                else
+                    stack_lexer_span.sizeof array.init.with_sz match spans in
+                        source path spans stack_format.valid if
+                            source spans stack_format.tokens match tokens in
+                                tokens stack_format.pair
+                                tokens stack_format.roles
+                                source tokens stack_format.render match text in
+                                    source text string.= if true
+                                    else check if path "not formatted" stack_format.error
+                                    else path fd before stack_format.replaceable if
+                                        path p source text before stack_format.replace
+                                    else false fi fi fi
+                                    text string.str ptr.free
+                                end
+                                tokens array.items ptr.free
+                                tokens array.& ptr.free
+                            end
+                        else false fi
+                        spans array.items ptr.free
+                        spans array.& ptr.free
+                    end
+                fi
+                source string.str ptr.free
+            end
+        fi
+    end
+end
+
+-- Format a regular file, or check it without writing. Check can read through
+-- a link. Update replaces the file with a rename, which is atomic for
+-- readers. It refuses symlinks, files with more than one hard link and files
+-- with extended attributes, and keeps the owner, group and mode bits. It is
+-- not atomic against other writers: see stack_format.replace. Return true if
+-- no change is needed or the update succeeds. All failures are reported to
+-- stderr and return false.
+func stack_format.file (string, bool) (bool) in -- path, check
+    match path check in
+        path cstr.from match p valid in
+            valid if
+                p O_RDONLY O_NONBLOCK | O_CLOEXEC | check if 0 else O_NOFOLLOW fi | 0 sys.open match fd in
+                    fd 0 < if
+                        fd ELOOP = check not and if path "cannot format a symbolic link" stack_format.error
+                        else path "cannot open file for reading" stack_format.error fi
+                    else
+                        STAT_SIZE ptr.alloc match before in
+                            path p check fd before stack_format.file.read
+                            before ptr.free
+                        end
+                        -- Hold the original open through rename so its inode
+                        -- cannot be reused during the identity check.
+                        fd stdlib.fclose pop
+                    fi
+                end
+            else path "invalid file path" stack_format.error fi
+            p ptr.free
+        end
+    end
+end

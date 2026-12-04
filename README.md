@@ -52,6 +52,13 @@ To build and run it with arguments:
 slc run main.stack -- first second
 ```
 
+To format source files in place, or to check that they are formatted:
+
+```console
+slc fmt main.stack
+slc fmt --check main.stack
+```
+
 [Documentation](docs/)
 
 ## 3. Stack

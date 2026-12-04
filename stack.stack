@@ -7,6 +7,7 @@
 @import "stack/assembler"
 @import "stack/dump"
 @import "stack/driver"
+@import "stack/format"
 
 -- The commands that compile a source file.
 const STACK_CMD_BUILD 0
@@ -39,6 +40,7 @@ func stack_args.usage () () in
     "       slc run FILE [-lNAME] [-LDIR] [-- PROG-ARGS...]\n" string.stdout
     "       slc check FILE\n" string.stdout
     "       slc dump lexer|parser|preprocessor FILE\n" string.stdout
+    "       slc fmt [--check] FILE...\n" string.stdout
     "stack lang compiler: build an executable with fasm and cc\n" string.stdout
     "\n" string.stdout
     "commands:\n" string.stdout
@@ -57,6 +59,10 @@ func stack_args.usage () () in
     "  dump lexer|parser|preprocessor FILE\n" string.stdout
     "      write the result of the phase to standard output. FILE is - for\n" string.stdout
     "      standard input\n" string.stdout
+    "\n" string.stdout
+    "  fmt [--check] FILE...\n" string.stdout
+    "      format each file in place. With --check, write no file and fail for\n" string.stdout
+    "      a file that is not formatted. FILE cannot be standard input\n" string.stdout
     "\n" string.stdout
     "options:\n" string.stdout
     "  -h, --help\n" string.stdout
@@ -251,7 +257,48 @@ func stack_io.read.source (string) (string, stack_file_id) in -- filename
     end
 end
 
+func stack_cli.fmt.requested (int, ptr) (bool) in -- argc, argv
+    match argc argv in
+        argc 1 > if argv ptr.sizeof ptr.+ ptr.* string.init.cstr "fmt" string.= else false fi
+    end
+end
+
+-- `slc fmt [--check] FILE...`. All arguments are parsed before a file is
+-- formatted. A file that fails does not stop the next files.
+func stack_cli.fmt (int, ptr) (int) in -- argc, argv
+    swp dup ptr.sizeof rot4 array.init match argv in
+        false string.sizeof array.init.with_sz 2 while dup argv array.count < loop -- check, files, i
+            match check files i in
+                argv i array.get unwrap ptr.* string.init.cstr match arg in
+                    arg "--help" string.= arg "-h" string.= or if
+                        stack_args.usage 0 sys.exit check files
+                    else arg "--check" string.= if true files
+                    else arg "-" string.starts_with if
+                        "`slc fmt` does not support `" arg string.concat "`" string.concat stack_args.fail
+                        check files
+                    else
+                        files arg string.& array.append unwrap
+                        check files
+                    fi fi fi
+                    i 1 +
+                end
+            end
+        pool pop -- check, files
+        match check files in
+            files array.count 0 = if "`slc fmt` needs an input file" stack_args.fail fi
+            true 0 while dup files array.count < loop -- ok, i
+                match ok i in
+                    files i array.get unwrap string.* check stack_format.file ok and
+                    i 1 +
+                end
+            pool pop
+            if 0 else 1 fi
+        end
+    end
+end
+
 func main (int, ptr) (int) in -- argc, argv
+    dup2 stack_cli.fmt.requested if dup2 stack_cli.fmt sys.exit fi
     stack_args.parse match args in
         args stack_args.filename stack_io.read.source match source id in
             id stack_preprocessor.init.with_main

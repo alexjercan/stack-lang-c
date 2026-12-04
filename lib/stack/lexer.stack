@@ -27,6 +27,7 @@ const STACK_TOKEN_LOOP      20
 const STACK_TOKEN_POOL      21
 const STACK_TOKEN_EXTERN    22
 const STACK_TOKEN_FLOAT     23
+const STACK_TOKEN_COMMENT   24
 
 func stack_token_kind.map (int) (string) in
     dup STACK_TOKEN_EOF = if pop "<EOF>"
@@ -53,7 +54,8 @@ func stack_token_kind.map (int) (string) in
     else dup STACK_TOKEN_POOL = if pop "POOL"
     else dup STACK_TOKEN_EXTERN = if pop "EXTERN"
     else dup STACK_TOKEN_FLOAT = if pop "FLOAT"
-    else panic pop "" fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi -- (string)
+    else dup STACK_TOKEN_COMMENT = if pop "COMMENT"
+    else panic pop "" fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi -- (string)
 end
 
 func stack_token_kind.describe (int) (string) in
@@ -101,10 +103,16 @@ func stack_token.init.ok (int, string, int) (stack_token) in -- kind, value, pos
     STACK_ILLEGAL_NO_ERROR stack_token.init
 end
 
-data stack_lexer (string buffer, int pos, int read_pos, int ch, string filename)
+-- The source span of one token or line comment. kind is a STACK_TOKEN
+-- constant, and stop is the position after the last byte.
+data stack_lexer_span (int kind, int start, int stop)
+
+-- capture is ptr.null, or a pointer to an array<stack_lexer_span>. See
+-- stack_lexer.next.
+data stack_lexer (string buffer, int pos, int read_pos, int ch, string filename, ptr capture)
 
 func stack_lexer.init.with_buffer (string, string) (stack_lexer) in -- buffer, filename
-    0 0 0 rot4 stack_lexer.init dup stack_lexer.read pop -- stack_lexer
+    0 0 0 rot4 ptr.null stack_lexer.init dup stack_lexer.read pop -- stack_lexer
 end
 
 func stack_lexer.pos.to_lc (stack_lexer, int) (int, int) in -- lexer, pos
@@ -363,16 +371,14 @@ func stack_lexer.next.name (int, stack_lexer) (stack_token) in -- pos, stack_lex
     end
 end
 
-func stack_lexer.next (stack_lexer) (stack_token) in
-    match lexer in
-        lexer stack_lexer.skip.whitespace
-        while
-            lexer stack_lexer.ch BYTE_- = lexer stack_lexer.peek BYTE_- = and
-        loop
-            lexer stack_lexer.skip.until_newline
-            lexer stack_lexer.skip.whitespace
-        pool
+func stack_lexer.at_comment (stack_lexer) (bool) in
+    dup stack_lexer.ch BYTE_- = swp stack_lexer.peek BYTE_- = and
+end
 
+-- Read the token at the current character. Whitespace and comments are
+-- already skipped.
+func stack_lexer.next.code (stack_lexer) (stack_token) in
+    match lexer in
         lexer stack_lexer.pos 0 + lexer stack_lexer.ch 0 + match pos ch in
             ch BYTE_EOF = if
                 lexer stack_lexer.read pop STACK_TOKEN_EOF "" pos stack_token.init.ok
@@ -392,6 +398,40 @@ func stack_lexer.next (stack_lexer) (stack_token) in
                 lexer stack_lexer.read pop
                 STACK_TOKEN_ILLEGAL ch int.show pos STACK_ILLEGAL_INVALID stack_token.init
             fi fi fi fi fi fi fi -- stack_token
+        end
+    end
+end
+
+-- Append a span from start to the current position, if capture is set.
+func stack_lexer.capture.span (stack_lexer, int, int) () in -- lexer, kind, start
+    match lexer kind start in
+        lexer stack_lexer.capture ptr.null ptr.= not if
+            kind start lexer stack_lexer.pos stack_lexer_span.init stack_lexer_span.& match span in
+                lexer stack_lexer.capture array.* span array.append unwrap
+                span ptr.free
+            end
+        fi
+    end
+end
+
+-- Comments are not tokens. When capture is set, the lexer also appends the
+-- span of each comment and token, except EOF, in source order. The caller
+-- gets the comments without a second lexer pass.
+func stack_lexer.next (stack_lexer) (stack_token) in
+    match lexer in
+        lexer stack_lexer.skip.whitespace
+        while lexer stack_lexer.at_comment loop
+            lexer stack_lexer.pos 0 + match start in
+                lexer stack_lexer.skip.until_newline
+                lexer STACK_TOKEN_COMMENT start stack_lexer.capture.span
+            end
+            lexer stack_lexer.skip.whitespace
+        pool
+        lexer stack_lexer.next.code match tok in
+            tok stack_token.kind STACK_TOKEN_EOF = not if
+                lexer tok stack_token.kind tok stack_token.pos stack_lexer.capture.span
+            fi
+            tok
         end
     end
 end

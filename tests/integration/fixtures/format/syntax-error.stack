@@ -1,0 +1,6 @@
+-- The lexer succeeds, but pool cannot close an if body.
+func   broken()()in
+   true if
+  "never overwritten" pop
+   pool
+end

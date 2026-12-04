@@ -5,8 +5,8 @@ nix develop --command bash scripts/checker.sh --all
 ```
 
 Run one stage with `--lexer`, `--parser`, `--preprocessor`, `--typecheck`,
-`--io`, `--import`, `--ffi`, `--driver`, `--alloc`, `--stdlib`, or
-`--runtime`. Add `--no-build` to use the existing `out/slc`. `--ffi`, `--driver` and `--alloc`
+`--io`, `--import`, `--ffi`, `--driver`, `--alloc`, `--stdlib`, `--format`,
+or `--runtime`. Add `--no-build` to use the existing `out/slc`. `--ffi`, `--driver` and `--alloc`
 also need a C compiler (`CC`, default `cc`). `--driver` and `--alloc` also need
 `cc` and `ar` in `PATH`.
 
@@ -115,6 +115,65 @@ Both commands need one `FILE`. Use `-` for stdin. They accept no other
 arguments: `-o`, `-a`, `-lNAME`, `-LDIR` and `--` are errors. They replace
 the removed flags `-l, --lexer`, `-p, --parser`, `-P, --preprocessor` and
 `-t, --typecheck`.
+
+## Format files
+
+```fish
+out/slc fmt main.stack other.stack
+out/slc fmt --check main.stack
+```
+
+`slc fmt` formats each file in place, in the order of the command line. With
+`--check` it writes no file and fails for a file that is not formatted. All
+arguments are parsed before a file is read. `fmt` does not read stdin, so `-`
+is an error. The errors go to stderr, one file does not stop the next files,
+and the exit status is `1` when a file fails.
+
+The formatter changes only the whitespace between tokens and comments. The
+text of each token and comment stays the same. A file that does not lex or
+parse is not changed. Imports are not resolved. The layout:
+
+- Four spaces for each block level. `else`, `fi`, `loop`, `pool` and `end`
+  align with the line that opens their block.
+- The signature of a `func` and its `in` are on one line, unless a comment is
+  between them.
+- An `if` joins its condition. A `while` condition that is one line of
+  ordinary tokens joins `while` and `loop`.
+- A block that is on one line in the source, from its `in`, `if` or `while`
+  to its `end`, `fi` or `pool`, stays on one line, for example
+  `func one () (int) in 1 end` or `x 0 > if 1 else 2 fi +`. Code after it
+  can stay on its line. Other blocks get one line for each part.
+- An `else` that contains only `COND if ... fi`, where `COND` is one line of
+  ordinary tokens, is an else-if chain. `else COND if` is one line at the
+  level of the first `if`, and the `fi` keywords that close the chain are on
+  one line. A comment after `else` or between the `fi` keywords keeps the
+  nested layout.
+- A multi-line `data` puts each comma at the start of its line. A comma
+  stays at the end of a line when a comment follows it on that line.
+- At most one blank line. A comment stays at the end of its line.
+
+`fmt` writes the result to a new private file in the directory of the
+source, gives it the owner, group and mode of the source, and renames it over
+the source. Before the rename, it reads the source again and compares the
+bytes and the metadata. If a step fails, the source is not changed and the
+new file is removed. A file that is already formatted is not written.
+
+The rename is atomic for readers, but the recheck and the rename are two
+steps. A program that writes the source between them loses its change. A
+crash can leave a `.slc-fmt-*` file in the directory. Run `fmt` when no
+other program writes the files.
+
+`fmt` refuses to change these files, because a rename would change them in
+other ways. `fmt --check` reads all of them.
+
+- A symbolic link: `fmt` would replace the link with a regular file. Format
+  the target.
+- A file with more than one hard link: the other names would keep the old
+  text.
+- A file with extended attributes, for example an ACL or a security label.
+  `fmt` also refuses when the new file gets extended attributes from its
+  directory, for example from a default ACL.
+- A file of another owner when `fmt` cannot give the new file that owner.
 
 `make examples` builds the examples with the driver. The Makefile gives the
 `pkg-config` flags of raylib to the raylib example only.

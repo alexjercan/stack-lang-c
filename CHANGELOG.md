@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - @alexjercan Added the Nixvim module `nixvimModules.default` for syntax and `stackls`
 - @alexjercan Added `slc build FILE ...` and `slc run FILE [-lNAME] [-LDIR] [-- PROG-ARGS...]`
 - @alexjercan Added `slc check FILE` and `slc dump lexer|parser|preprocessor FILE`
+- @alexjercan Added `slc fmt [--check] FILE...`
 
 ### Changed
 

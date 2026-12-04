@@ -1,0 +1,56 @@
+-- One line blocks stay on one line. Their spacing is normalized.
+func one () (int) in 1 end
+func two (int) (int) in
+    dup 0 > if 1 else 2 fi +
+    match x in x x + end
+    while dup 0 > loop 1 - pool
+    dup 0 = if 1 else 2 fi or if
+        pop
+    fi
+end
+
+-- The if branch is on the if line, but the block is not.
+func three (int) (int) in
+    dup if
+        1
+    else
+        2
+    fi
+end
+
+-- else-if chains align with the first if.
+func four (int) (int) in
+    dup 1 = if
+        "one"
+    else dup 2 = if
+        "two"
+    else dup 3 = if
+        "three"
+    else n 0 > if pos n + true else pos false fi fi fi fi
+end
+
+-- A comment after else or between the fi keywords keeps the nesting.
+func five (int) (int) in
+    dup if
+        1
+    else -- not a chain
+        dup if 2 else 3 fi
+    fi
+    dup if
+        1
+    else
+        dup if
+            2
+        fi -- inner
+    fi
+end
+
+-- A condition on more than one line does not join else.
+func six (int) (int) in
+    dup if
+        1
+    else
+        dup
+        2 = if 3 fi
+    fi
+end

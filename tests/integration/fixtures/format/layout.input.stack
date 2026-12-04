@@ -1,0 +1,35 @@
+-- keep this comment: func while ( ), end
+import       "not/a/module"
+extern my-ext( int,
+int)(int)   "c_symbol"
+data pair(  int x ,int y)
+data record (int x, -- belongs to x
+ string label,
+ bool done )
+const   seed  -00012  + 1.20E+02  +   -- number spellings
+
+
+func calc
+     ( int,int )
+     ( string )
+ in -- belongs to the function header
+ match first second
+ in first second  <
+      if "a -- b, (end) \" \\" pop else -- belongs to else
+          "escaped\
+line"  pop
+
+
+      false pop fi
+while
+  first second
+  <
+    loop first pop pool
+while
+    first second <
+loop first pop pool
+while -- this loop header cannot be joined
+  false loop  pool
+while while false loop pool false loop pool
+   -- a standalone comment before the result
+  "done" end end

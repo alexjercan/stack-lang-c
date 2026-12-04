@@ -1,0 +1,4 @@
+-- The lexer must reject an unescaped newline in a string.
+func   broken()()in
+   "unterminated
+end
