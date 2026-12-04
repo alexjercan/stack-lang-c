@@ -3,94 +3,142 @@
 
 -- Tokens and the lexer of the Stack compiler.
 
-const STACK_TOKEN_EOF       0
-const STACK_TOKEN_ILLEGAL   1
-const STACK_TOKEN_NUMBER    2
-const STACK_TOKEN_BOOLEAN   3
-const STACK_TOKEN_STRING    4
-const STACK_TOKEN_NAME      5
-const STACK_TOKEN_FUNC	    6
-const STACK_TOKEN_IN	    7
-const STACK_TOKEN_END	    8
-const STACK_TOKEN_LPAREN	9
-const STACK_TOKEN_RPAREN	10
-const STACK_TOKEN_COMMA	    11
-const STACK_TOKEN_IF	    12
-const STACK_TOKEN_ELSE	    13
-const STACK_TOKEN_FI	    14
-const STACK_TOKEN_DATA	    15
-const STACK_TOKEN_IMPORT	16
-const STACK_TOKEN_CONST	    17
-const STACK_TOKEN_MATCH     18
-const STACK_TOKEN_WHILE     19
-const STACK_TOKEN_LOOP      20
-const STACK_TOKEN_POOL      21
-const STACK_TOKEN_EXTERN    22
-const STACK_TOKEN_FLOAT     23
-const STACK_TOKEN_COMMENT   24
+const STACK_TOKEN_EOF 0
+const STACK_TOKEN_ILLEGAL 1
+const STACK_TOKEN_NUMBER 2
+const STACK_TOKEN_BOOLEAN 3
+const STACK_TOKEN_STRING 4
+const STACK_TOKEN_NAME 5
+const STACK_TOKEN_FUNC 6
+const STACK_TOKEN_IN 7
+const STACK_TOKEN_END 8
+const STACK_TOKEN_LPAREN 9
+const STACK_TOKEN_RPAREN 10
+const STACK_TOKEN_COMMA 11
+const STACK_TOKEN_IF 12
+const STACK_TOKEN_ELSE 13
+const STACK_TOKEN_FI 14
+const STACK_TOKEN_DATA 15
+const STACK_TOKEN_IMPORT 16
+const STACK_TOKEN_CONST 17
+const STACK_TOKEN_MATCH 18
+const STACK_TOKEN_WHILE 19
+const STACK_TOKEN_LOOP 20
+const STACK_TOKEN_POOL 21
+const STACK_TOKEN_EXTERN 22
+const STACK_TOKEN_FLOAT 23
+const STACK_TOKEN_COMMENT 24
 
 func stack_token_kind.map (int) (string) in
-    dup STACK_TOKEN_EOF = if pop "<EOF>"
-    else dup STACK_TOKEN_ILLEGAL = if pop "ILLEGAL"
-    else dup STACK_TOKEN_NUMBER = if pop "NUMBER"
-    else dup STACK_TOKEN_BOOLEAN = if pop "BOOLEAN"
-    else dup STACK_TOKEN_STRING = if pop "STRING"
-    else dup STACK_TOKEN_NAME = if pop "NAME"
-    else dup STACK_TOKEN_FUNC = if pop "FUNC"
-    else dup STACK_TOKEN_IN = if pop "IN"
-    else dup STACK_TOKEN_END = if pop "END"
-    else dup STACK_TOKEN_LPAREN = if pop "("
-    else dup STACK_TOKEN_RPAREN = if pop ")"
-    else dup STACK_TOKEN_COMMA = if pop ","
-    else dup STACK_TOKEN_IF = if pop "IF"
-    else dup STACK_TOKEN_ELSE = if pop "ELSE"
-    else dup STACK_TOKEN_FI = if pop "FI"
-    else dup STACK_TOKEN_DATA = if pop "DATA"
-    else dup STACK_TOKEN_IMPORT = if pop "IMPORT"
-    else dup STACK_TOKEN_CONST = if pop "CONST"
-    else dup STACK_TOKEN_MATCH = if pop "MATCH"
-    else dup STACK_TOKEN_WHILE = if pop "WHILE"
-    else dup STACK_TOKEN_LOOP = if pop "LOOP"
-    else dup STACK_TOKEN_POOL = if pop "POOL"
-    else dup STACK_TOKEN_EXTERN = if pop "EXTERN"
-    else dup STACK_TOKEN_FLOAT = if pop "FLOAT"
-    else dup STACK_TOKEN_COMMENT = if pop "COMMENT"
-    else panic pop "" fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi -- (string)
+    dup STACK_TOKEN_EOF = if
+        pop "<EOF>"
+    else dup STACK_TOKEN_ILLEGAL = if
+        pop "ILLEGAL"
+    else dup STACK_TOKEN_NUMBER = if
+        pop "NUMBER"
+    else dup STACK_TOKEN_BOOLEAN = if
+        pop "BOOLEAN"
+    else dup STACK_TOKEN_STRING = if
+        pop "STRING"
+    else dup STACK_TOKEN_NAME = if
+        pop "NAME"
+    else dup STACK_TOKEN_FUNC = if
+        pop "FUNC"
+    else dup STACK_TOKEN_IN = if
+        pop "IN"
+    else dup STACK_TOKEN_END = if
+        pop "END"
+    else dup STACK_TOKEN_LPAREN = if
+        pop "("
+    else dup STACK_TOKEN_RPAREN = if
+        pop ")"
+    else dup STACK_TOKEN_COMMA = if
+        pop ","
+    else dup STACK_TOKEN_IF = if
+        pop "IF"
+    else dup STACK_TOKEN_ELSE = if
+        pop "ELSE"
+    else dup STACK_TOKEN_FI = if
+        pop "FI"
+    else dup STACK_TOKEN_DATA = if
+        pop "DATA"
+    else dup STACK_TOKEN_IMPORT = if
+        pop "IMPORT"
+    else dup STACK_TOKEN_CONST = if
+        pop "CONST"
+    else dup STACK_TOKEN_MATCH = if
+        pop "MATCH"
+    else dup STACK_TOKEN_WHILE = if
+        pop "WHILE"
+    else dup STACK_TOKEN_LOOP = if
+        pop "LOOP"
+    else dup STACK_TOKEN_POOL = if
+        pop "POOL"
+    else dup STACK_TOKEN_EXTERN = if
+        pop "EXTERN"
+    else dup STACK_TOKEN_FLOAT = if
+        pop "FLOAT"
+    else dup STACK_TOKEN_COMMENT = if
+        pop "COMMENT"
+    else
+        panic pop ""
+    fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi -- (string)
 end
 
 func stack_token_kind.describe (int) (string) in
-    dup STACK_TOKEN_EOF = if pop "end of file"
-    else dup STACK_TOKEN_NAME = if pop "name"
-    else dup STACK_TOKEN_NUMBER = if pop "number"
-    else dup STACK_TOKEN_FLOAT = if pop "float"
-    else dup STACK_TOKEN_BOOLEAN = if pop "boolean"
-    else dup STACK_TOKEN_STRING = if pop "string"
+    dup STACK_TOKEN_EOF = if
+        pop "end of file"
+    else dup STACK_TOKEN_NAME = if
+        pop "name"
+    else dup STACK_TOKEN_NUMBER = if
+        pop "number"
+    else dup STACK_TOKEN_FLOAT = if
+        pop "float"
+    else dup STACK_TOKEN_BOOLEAN = if
+        pop "boolean"
+    else dup STACK_TOKEN_STRING = if
+        pop "string"
     else
-        dup STACK_TOKEN_FUNC = if pop "func"
-        else dup STACK_TOKEN_IN = if pop "in"
-        else dup STACK_TOKEN_END = if pop "end"
-        else dup STACK_TOKEN_IF = if pop "if"
-        else dup STACK_TOKEN_ELSE = if pop "else"
-        else dup STACK_TOKEN_FI = if pop "fi"
-        else dup STACK_TOKEN_DATA = if pop "data"
-        else dup STACK_TOKEN_IMPORT = if pop "@import"
-        else dup STACK_TOKEN_CONST = if pop "const"
-        else dup STACK_TOKEN_MATCH = if pop "match"
-        else dup STACK_TOKEN_WHILE = if pop "while"
-        else dup STACK_TOKEN_LOOP = if pop "loop"
-        else dup STACK_TOKEN_POOL = if pop "pool"
-        else dup STACK_TOKEN_EXTERN = if pop "extern"
-        else stack_token_kind.map
+        dup STACK_TOKEN_FUNC = if
+            pop "func"
+        else dup STACK_TOKEN_IN = if
+            pop "in"
+        else dup STACK_TOKEN_END = if
+            pop "end"
+        else dup STACK_TOKEN_IF = if
+            pop "if"
+        else dup STACK_TOKEN_ELSE = if
+            pop "else"
+        else dup STACK_TOKEN_FI = if
+            pop "fi"
+        else dup STACK_TOKEN_DATA = if
+            pop "data"
+        else dup STACK_TOKEN_IMPORT = if
+            pop "@import"
+        else dup STACK_TOKEN_CONST = if
+            pop "const"
+        else dup STACK_TOKEN_MATCH = if
+            pop "match"
+        else dup STACK_TOKEN_WHILE = if
+            pop "while"
+        else dup STACK_TOKEN_LOOP = if
+            pop "loop"
+        else dup STACK_TOKEN_POOL = if
+            pop "pool"
+        else dup STACK_TOKEN_EXTERN = if
+            pop "extern"
+        else
+            stack_token_kind.map
         fi fi fi fi fi fi fi fi fi fi fi fi fi fi
         "'" swp string.concat "'" string.concat
     fi fi fi fi fi fi
 end
 
-const STACK_ILLEGAL_NO_ERROR    0
-const STACK_ILLEGAL_INVALID     1
+const STACK_ILLEGAL_NO_ERROR 0
+const STACK_ILLEGAL_INVALID 1
 const STACK_ILLEGAL_STRING_NULL 2
-const STACK_ILLEGAL_STRING_\N   3
-const STACK_ILLEGAL_STRING_EOF  4
+const STACK_ILLEGAL_STRING_\N 3
+const STACK_ILLEGAL_STRING_EOF 4
 const STACK_ILLEGAL_FLOAT_RANGE 5
 
 data stack_token (int kind, string value, int pos, int err)
@@ -127,7 +175,8 @@ func stack_lexer.pos.to_lc (stack_lexer, int) (int, int) in -- lexer, pos
                     fi
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -255,7 +304,8 @@ func stack_lexer.next.number (int, stack_lexer) (stack_token) in -- pos, lexer
             lexer stack_lexer.read pop "-"
         else
             ""
-        fi lexer stack_lexer.next.digits -- digits
+        fi
+        lexer stack_lexer.next.digits -- digits
 
         lexer stack_lexer.ch BYTE_. = lexer stack_lexer.peek byte.isdigit and dup if
             swp lexer stack_lexer.next.char lexer stack_lexer.next.digits swp
@@ -267,7 +317,8 @@ func stack_lexer.next.number (int, stack_lexer) (stack_token) in -- pos, lexer
             next_ch byte.isdigit
             next_ch BYTE_- = next_ch BYTE_+ = or lexer 1 stack_lexer.peek.at byte.isdigit and or
             and
-        end dup if
+        end
+        dup if
             rot lexer stack_lexer.next.char
             lexer stack_lexer.ch byte.isdigit not if lexer stack_lexer.next.char fi
             lexer stack_lexer.next.digits rot rot

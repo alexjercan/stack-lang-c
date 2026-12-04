@@ -31,7 +31,9 @@ end
 
 func stack_big.trim (array) () in -- xs
     match xs in
-        while xs array.count 0 > if xs xs array.count 1 - stack_big.get 0 = else false fi loop
+        while
+            xs array.count 0 > if xs xs array.count 1 - stack_big.get 0 = else false fi
+        loop
             xs array.pop pop
         pool
     end
@@ -48,7 +50,8 @@ func stack_big.muladd (array, int, int) () in -- xs, m, a
                 end
                 i 1 +
             end
-        pool pop
+        pool
+        pop
         match carry in carry 0 > if xs xs array.count carry stack_big.put fi end
     end
 end
@@ -75,7 +78,8 @@ func stack_big.shl (array, int) () in -- xs, k
                         end
                         i 1 +
                     end
-                pool pop
+                pool
+                pop
                 match carry in carry 0 > if xs xs array.count carry stack_big.put fi end
             fi
         end
@@ -100,7 +104,8 @@ func stack_big.shr1 (array) () in -- xs
                 end
                 i
             end
-        pool pop pop
+        pool
+        pop pop
         xs stack_big.trim
     end
 end
@@ -108,17 +113,22 @@ end
 -- -1, 0 or 1 for xs < ys, xs = ys or xs > ys.
 func stack_big.cmp (array, array) (int) in -- xs, ys
     match xs ys in
-        xs array.count ys array.count < if -1
-        else xs array.count ys array.count > if 1
+        xs array.count ys array.count < if
+            -1
+        else xs array.count ys array.count > if
+            1
         else
-            0 xs array.count while match r i in r i i 0 > r 0 = and end loop -- result, i
+            0 xs array.count while
+                match r i in r i i 0 > r 0 = and end
+            loop -- result, i
                 1 - match r i in
                     xs i stack_big.get ys i stack_big.get match x y in
                         x y < if -1 else x y > if 1 else 0 fi fi
                     end
                     i
                 end
-            pool pop
+            pool
+            pop
         fi fi
     end
 end
@@ -137,7 +147,8 @@ func stack_big.sub (array, array) () in -- xs, ys
                 end
                 i 1 +
             end
-        pool pop pop
+        pool
+        pop pop
         xs stack_big.trim
     end
 end
@@ -159,8 +170,8 @@ func stack_big.copy (array) (array) in array.copy unwrap end
 
 func stack_big.free (array) () in array.items ptr.free end
 
-const STACK_FLOAT_OK        0
-const STACK_FLOAT_OVERFLOW  1
+const STACK_FLOAT_OK 0
+const STACK_FLOAT_OVERFLOW 1
 const STACK_FLOAT_UNDERFLOW 2
 
 -- The largest saved exponent. It is far from any decimal exponent that a
@@ -178,7 +189,8 @@ func stack_float.exponent (string, int) (int) in -- s, index of e or E
                         STACK_FLOAT_EXP_MAX min
                         j 1 +
                     end
-                pool pop
+                pool
+                pop
                 neg if 0 swp - fi
             end
         end
@@ -208,7 +220,8 @@ func stack_float.digits (string, int, int) (array) in -- s, first, last
                     end
                     p 1 +
                 end
-            pool pop
+            pool
+            pop
             match chunk n in
                 1 n while dup 0 > loop swp 10 * swp 1 - pool pop
                 xs swp chunk stack_big.muladd
@@ -251,7 +264,8 @@ func stack_float.round (array, array) (int, int) in -- num, den
                                 i 0 > if t stack_big.shr1 fi
                                 i 1 -
                             end
-                        pool pop
+                        pool
+                        pop
                         t stack_big.free
                     end
                     -- round half to even with the remainder num
@@ -298,7 +312,8 @@ func stack_float.scan (string) (int, int, int, int) in -- s
                 end
                 p 1 +
             end
-        pool pop
+        pool
+        pop
         match mend dot first last in
             first last
             dot s string.len = if mend else dot fi
@@ -319,22 +334,24 @@ func stack_float.bits (string) (int, int) in -- s
         s stack_float.scan match first last dot exp in
             first 0 < if
                 0 STACK_FLOAT_OK
-            else first dot exp stack_float.magnitude match m in
-                m 310 >= if
-                    0 STACK_FLOAT_OVERFLOW
-                else m -324 <= if
-                    0 STACK_FLOAT_UNDERFLOW
-                else
-                    s first last stack_float.digits 1 stack_big.init match num den in
-                        last dot stack_float.place exp + match e10 in
-                            e10 0 >= if num e10 stack_big.mulpow10 else den 0 e10 - stack_big.mulpow10 fi
+            else
+                first dot exp stack_float.magnitude match m in
+                    m 310 >= if
+                        0 STACK_FLOAT_OVERFLOW
+                    else m -324 <= if
+                        0 STACK_FLOAT_UNDERFLOW
+                    else
+                        s first last stack_float.digits 1 stack_big.init match num den in
+                            last dot stack_float.place exp + match e10 in
+                                e10 0 >= if num e10 stack_big.mulpow10 else den 0 e10 - stack_big.mulpow10 fi
+                            end
+                            num den stack_float.round
+                            num stack_big.free
+                            den stack_big.free
                         end
-                        num den stack_float.round
-                        num stack_big.free
-                        den stack_big.free
-                    end
-                fi fi
-            end fi
+                    fi fi
+                end
+            fi
         end
         match word status in
             s 0 string.!! BYTE_- = status STACK_FLOAT_OK = and if word -9223372036854775808 | else word fi
@@ -350,9 +367,11 @@ func stack_float.status (string) (int) in -- s
         s stack_float.scan match first _last dot exp in
             first 0 < if
                 STACK_FLOAT_OK
-            else first dot exp stack_float.magnitude match m in
-                m 308 <= m -322 >= and if STACK_FLOAT_OK else s stack_float.bits swp pop fi
-            end fi
+            else
+                first dot exp stack_float.magnitude match m in
+                    m 308 <= m -322 >= and if STACK_FLOAT_OK else s stack_float.bits swp pop fi
+                end
+            fi
         end
     end
 end
@@ -365,6 +384,7 @@ func stack_float.hex (int) (string) in -- word
                 h "0123456789ABCDEF" word k >> 15 & 1 string.substr string.concat
                 k 4 -
             end
-        pool pop
+        pool
+        pop
     end
 end

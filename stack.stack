@@ -94,12 +94,19 @@ end
 
 func stack_args.command.name (int) (string) in -- command
     match command in
-        command STACK_CMD_BUILD = if "build"
-        else command STACK_CMD_RUN = if "run"
-        else command STACK_CMD_CHECK = if "check"
-        else command STACK_CMD_LEXER = if "dump lexer"
-        else command STACK_CMD_PARSER = if "dump parser"
-        else "dump preprocessor" fi fi fi fi fi
+        command STACK_CMD_BUILD = if
+            "build"
+        else command STACK_CMD_RUN = if
+            "run"
+        else command STACK_CMD_CHECK = if
+            "check"
+        else command STACK_CMD_LEXER = if
+            "dump lexer"
+        else command STACK_CMD_PARSER = if
+            "dump parser"
+        else
+            "dump preprocessor"
+        fi fi fi fi fi
     end
 end
 
@@ -142,17 +149,19 @@ func stack_args.parse.arg (stack_args, array, int) (int) in -- args, argv, i
                         pool
                     else linking arg "-L" string.= and if
                         "`-L` needs a directory: use -LDIR" stack_args.fail i
-                    else linking arg "-l" string.= not and
-                        arg "-l" string.starts_with arg "-L" string.starts_with or and if
-                        args stack_args.link arg string.& array.append unwrap i 1 +
-                    else linking not arg "-" string.= and if
-                        args arg stack_args.filename.add i 1 +
-                    else arg "-" string.starts_with if
-                        "`slc " command stack_args.command.name string.concat "` does not support `" string.concat
-                        arg string.concat "`" string.concat stack_args.fail i
                     else
-                        args arg stack_args.filename.add i 1 +
-                    fi fi fi fi fi fi fi fi
+                        linking arg "-l" string.= not and
+                        arg "-l" string.starts_with arg "-L" string.starts_with or and if
+                            args stack_args.link arg string.& array.append unwrap i 1 +
+                        else linking not arg "-" string.= and if
+                            args arg stack_args.filename.add i 1 +
+                        else arg "-" string.starts_with if
+                            "`slc " command stack_args.command.name string.concat "` does not support `" string.concat
+                            arg string.concat "`" string.concat stack_args.fail i
+                        else
+                            args arg stack_args.filename.add i 1 +
+                        fi fi fi
+                    fi fi fi fi fi
                 end
             end
         end
@@ -168,12 +177,10 @@ func stack_args.validate (stack_args) () in -- args
             args stack_args.assembler not args stack_args.output string.len 0 = and if
                 args "a.out" stack_args.output.set
             fi
-        else
-            args stack_args.filename string.len 0 = if
-                "`slc " args stack_args.command stack_args.command.name string.concat
-                "` needs an input file" string.concat stack_args.fail
-            fi
-        fi
+        else args stack_args.filename string.len 0 = if
+            "`slc " args stack_args.command stack_args.command.name string.concat
+            "` needs an input file" string.concat stack_args.fail
+        fi fi
     end
 end
 
@@ -182,9 +189,12 @@ func stack_args.dump (array) (int) in -- argv
     match argv in
         argv array.count 3 < if "`slc dump` needs a phase: lexer, parser or preprocessor" stack_args.fail fi
         argv 2 array.get unwrap ptr.* string.init.cstr match phase in
-            phase "lexer" string.= if STACK_CMD_LEXER
-            else phase "parser" string.= if STACK_CMD_PARSER
-            else phase "preprocessor" string.= if STACK_CMD_PREPROCESSOR
+            phase "lexer" string.= if
+                STACK_CMD_LEXER
+            else phase "parser" string.= if
+                STACK_CMD_PARSER
+            else phase "preprocessor" string.= if
+                STACK_CMD_PREPROCESSOR
             else phase "--help" string.= phase "-h" string.= or if
                 stack_args.usage 0 sys.exit STACK_CMD_LEXER
             else
@@ -201,18 +211,27 @@ func stack_args.parse (int, ptr) (stack_args) in -- argc, argv
     swp dup ptr.sizeof rot4 array.init match argv in
         argv array.count 1 > if
             argv 1 array.get unwrap ptr.* string.init.cstr match name in
-                name "build" string.= if 2 STACK_CMD_BUILD
-                else name "run" string.= if 2 STACK_CMD_RUN
-                else name "check" string.= if 2 STACK_CMD_CHECK
-                else name "dump" string.= if 3 argv stack_args.dump
-                else 1 STACK_CMD_BUILD fi fi fi fi
+                name "build" string.= if
+                    2 STACK_CMD_BUILD
+                else name "run" string.= if
+                    2 STACK_CMD_RUN
+                else name "check" string.= if
+                    2 STACK_CMD_CHECK
+                else name "dump" string.= if
+                    3 argv stack_args.dump
+                else
+                    1 STACK_CMD_BUILD
+                fi fi fi fi
             end
-        else 1 STACK_CMD_BUILD fi
+        else
+            1 STACK_CMD_BUILD
+        fi
         match start command in
             command stack_args.init.empty match args in
                 start while dup argv array.count < loop
                     match i in args argv i stack_args.parse.arg end
-                pool pop
+                pool
+                pop
                 args stack_args.validate
                 args
             end
@@ -272,7 +291,8 @@ func stack_cli.fmt (int, ptr) (int) in -- argc, argv
                 argv i array.get unwrap ptr.* string.init.cstr match arg in
                     arg "--help" string.= arg "-h" string.= or if
                         stack_args.usage 0 sys.exit check files
-                    else arg "--check" string.= if true files
+                    else arg "--check" string.= if
+                        true files
                     else arg "-" string.starts_with if
                         "`slc fmt` does not support `" arg string.concat "`" string.concat stack_args.fail
                         check files
@@ -283,7 +303,8 @@ func stack_cli.fmt (int, ptr) (int) in -- argc, argv
                     i 1 +
                 end
             end
-        pool pop -- check, files
+        pool
+        pop -- check, files
         match check files in
             files array.count 0 = if "`slc fmt` needs an input file" stack_args.fail fi
             true 0 while dup files array.count < loop -- ok, i
@@ -291,8 +312,8 @@ func stack_cli.fmt (int, ptr) (int) in -- argc, argv
                     files i array.get unwrap string.* check stack_format.file ok and
                     i 1 +
                 end
-            pool pop
-            if 0 else 1 fi
+            pool
+            pop if 0 else 1 fi
         end
     end
 end

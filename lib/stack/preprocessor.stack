@@ -97,14 +97,16 @@ func stack_preprocessor.source (stack_preprocessor, stack_file_id) (string, bool
     match pre id in
         pre stack_preprocessor.sources match sources in
             "" false 0 while -- text, found, i
-                match text found i in text found i found not i sources array.count < and end loop
+                match text found i in text found i found not i sources array.count < and end
+            loop
                 match _text _found i in
                     sources i array.get unwrap stack_source.* match src in
                         src stack_source.id id stack_file_id.= if src stack_source.text true else "" false fi
                         i 1 +
                     end
                 end
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -117,7 +119,8 @@ func stack_preprocessor.files.register (stack_preprocessor, stack_file_id) (bool
                     swp pop false swp
                 fi
                 1 +
-            pool pop
+            pool
+            pop
             dup if files id stack_file_id.& array.append unwrap fi
         end
     end
@@ -210,7 +213,8 @@ func stack_text.= (string, string) (bool) in -- a, b
     match a b in
         a string.len b string.len = if
             a string.str b string.str a string.len true while -- p, q, n, same
-                match p q n same in p q n same same n 8 >= and end loop
+                match p q n same in p q n same same n 8 >= and end
+            loop
                 match p q n _same in
                     p 8 ptr.+ q 8 ptr.+ n 8 - p int.* 0 + q int.* 0 + =
                 end
@@ -230,7 +234,8 @@ func stack_modules.index (array, stack_file_id) (int) in -- array<stack_module>,
                 found 0 < modules i array.get unwrap stack_module.* stack_module.id id stack_file_id.= and if i else found fi
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -284,26 +289,30 @@ func stack_preprocessor.run.import.file (stack_preprocessor, stack_ast, stack_as
         node stack_preprocessor.run.import.open match path fd in
             fd 0 < if
                 pre node "open" stack_preprocessor.run.import.error
-            else fd stdlib.fidentity match dev ino ok in
-                ok not if
-                    fd stdlib.fclose pop pre node "stat" stack_preprocessor.run.import.error
-                else dev ino stack_file_id.init match id in
-                    pre id stack_preprocessor.files.register not if
-                        fd stdlib.fclose not if pre node "close" stack_preprocessor.run.import.error fi
+            else
+                fd stdlib.fidentity match dev ino ok in
+                    ok not if
+                        fd stdlib.fclose pop pre node "stat" stack_preprocessor.run.import.error
                     else
-                        pre id stack_preprocessor.source dup not if pop2 fd stdlib.fread.<eof> fi
-                        match source ok' in
-                            ok' not if
-                                fd stdlib.fclose pop pre node "read" stack_preprocessor.run.import.error
-                            else fd stdlib.fclose not if
-                                pre node "close" stack_preprocessor.run.import.error
+                        dev ino stack_file_id.init match id in
+                            pre id stack_preprocessor.files.register not if
+                                fd stdlib.fclose not if pre node "close" stack_preprocessor.run.import.error fi
                             else
-                                pre ast id source path stack_preprocessor.run.import.parse
-                            fi fi
+                                pre id stack_preprocessor.source dup not if pop2 fd stdlib.fread.<eof> fi
+                                match source ok' in
+                                    ok' not if
+                                        fd stdlib.fclose pop pre node "read" stack_preprocessor.run.import.error
+                                    else fd stdlib.fclose not if
+                                        pre node "close" stack_preprocessor.run.import.error
+                                    else
+                                        pre ast id source path stack_preprocessor.run.import.parse
+                                    fi fi
+                                end
+                            fi
                         end
                     fi
-                end fi
-            end fi
+                end
+            fi
         end
     end
 end
@@ -318,7 +327,8 @@ func stack_preprocessor.run.import (stack_preprocessor, stack_ast) () in -- pre,
                 fi
             end
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -338,12 +348,14 @@ end
 func stack_preprocessor.run.expand.clone.binds (array, stack_ast_node) (array) in -- array<node>, use
     match binds use in
         stack_ast_node.sizeof array.init.with_sz 0 while -- binds', i
-            dup binds array.count < loop
+            dup binds array.count <
+        loop
             dup2 binds swp array.get unwrap stack_ast_node.* -- binds', i, binds', node
             use stack_preprocessor.run.expand.clone.node stack_ast_node.& -- binds', i, binds', node'
             dup rot' array.append unwrap ptr.free -- binds', i
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -381,12 +393,14 @@ end
 func stack_preprocessor.run.expand.clone.exprs (array, stack_ast_node) (array) in -- array<expr>, use
     match exprs use in
         stack_ast_expr.sizeof array.init.with_sz 0 while -- exprs', i
-            dup exprs array.count < loop
+            dup exprs array.count <
+        loop
             dup2 exprs swp array.get unwrap stack_ast_expr.* -- exprs', i, exprs', expr
             use stack_preprocessor.run.expand.clone.expr stack_ast_expr.& -- exprs', i, exprs', expr'
             dup rot' array.append unwrap ptr.free -- exprs', i
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -435,7 +449,8 @@ func stack_preprocessor.run.expand.exprs (array, stack_ast_const) () in -- array
                 fi fi fi fi
             end
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -449,7 +464,8 @@ func stack_preprocessor.run.expand.consts' (stack_ast, stack_ast_const) () in --
                 fi
             end
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -462,7 +478,8 @@ func stack_preprocessor.run.expand.consts (stack_ast) () in -- ast
                 fi
             end
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -487,7 +504,8 @@ func stack_const_index.hash (string) (int) in -- s
                 else
                     h k while dup n < loop -- h', k'
                         match h' k' in h' 31 * s k' string.!! + k' 1 + end
-                    pool pop
+                    pool
+                    pop
                 fi fi
             end
         end
@@ -512,7 +530,9 @@ func stack_const_index.slot (stack_const_index, string) (int) in -- index, name
                             false
                         fi
                     end
-                loop 1 + size % pool
+                loop
+                    1 + size %
+                pool
             end
         end
     end
@@ -536,7 +556,8 @@ func stack_const_index.init.with_ast (stack_ast) (stack_const_index) in -- ast
                 end
                 consts i 1 +
             end
-        pool pop
+        pool
+        pop
         -- The index copies the headers of consts and table, then they are freed.
         -- Only the copies in the index are used after that.
         int.sizeof array.init.with_sz match consts table in
@@ -554,7 +575,8 @@ func stack_const_index.init.with_ast (stack_ast) (stack_const_index) in -- ast
                         end
                         k 1 +
                     end
-                pool pop
+                pool
+                pop
             end
             index
         end
@@ -616,7 +638,8 @@ func stack_preprocessor.run.expand.walk (array, stack_const_index) () in -- arra
                     pop i 1 +
                 fi fi fi fi
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -633,7 +656,8 @@ func stack_preprocessor.run.expand.funcs (stack_ast) () in -- ast
                     fi
                 end
                 1 +
-            pool pop
+            pool
+            pop
             index stack_const_index.free
         end
     end
@@ -694,7 +718,8 @@ func stack_preprocessor.run.expand.special.exprs (array) () in -- array<expr>
                 fi fi fi fi
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -708,7 +733,8 @@ func stack_preprocessor.run.expand.special (stack_ast) () in -- ast
                 fi
             end
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -744,7 +770,8 @@ func stack_preprocessor.run.generate.data.sizeof (stack_ast, array, stack_ast_da
                     exprs parser STACK_FUNC_PLUS stack_preprocessor.run.generate.data.call
                     i
                 end
-            pool pop
+            pool
+            pop
 
             decl stack_ast_data.name dup stack_ast_node.value "." string.concat STACK_SIZEOF string.concat
             stack_preprocessor.run.generate.data.name match name in
@@ -788,7 +815,8 @@ func stack_preprocessor.run.generate.data.offset (stack_ast, array, stack_ast_da
                     end
                     i
                 end
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -820,7 +848,8 @@ func stack_preprocessor.run.generate.data.init (stack_ast, array, stack_ast_data
                     end
                     i
                 end
-            pool pop
+            pool
+            pop
 
             exprs parser owner ".*" string.concat stack_preprocessor.run.generate.data.call
 
@@ -832,7 +861,8 @@ func stack_preprocessor.run.generate.data.init (stack_ast, array, stack_ast_data
                         args fields i array.get unwrap stack_ast_data_field.* stack_ast_data_field.type stack_ast_node.value
                         stack_strings.push i 1 +
                     end
-                pool pop
+                pool
+                pop
                 match args in
                     sigs STACK_HELPER_INIT name owner "" args stack_strings.new owner stack_strings.push stack_helper.add
                 end
@@ -840,7 +870,6 @@ func stack_preprocessor.run.generate.data.init (stack_ast, array, stack_ast_data
         end
     end
 end
-
 
 func stack_preprocessor.run.generate.data.getters (stack_ast, array, stack_ast_data, stack_parser) () in -- ast, array<stack_helper>, data, parser
     match ast sigs decl parser in
@@ -867,7 +896,8 @@ func stack_preprocessor.run.generate.data.getters (stack_ast, array, stack_ast_d
                     end
                     i
                 end
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -900,7 +930,8 @@ func stack_preprocessor.run.generate.data.setters (stack_ast, array, stack_ast_d
                     end
                     i
                 end
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -921,7 +952,8 @@ func stack_preprocessor.run.generate.data (stack_ast, stack_ast, array) () in --
                 fi
             end
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -934,7 +966,8 @@ const STACK_CONST_DONE 2
 func stack_const_graph.init.with_ast (stack_ast) (stack_const_graph) in -- ast
     stack_ast.features match features in
         ptr.sizeof array.init.with_sz int.sizeof array.init.with_sz 0 while -- consts, states, i
-            dup features array.count < loop
+            dup features array.count <
+        loop
             dup features swp array.get unwrap stack_ast_feature.* match consts states i feat in
                 feat stack_ast_feature.kind STACK_AST_FEATURE_CONST = if
                     consts feat stack_ast_feature.feature ptr.& array.append unwrap
@@ -942,7 +975,8 @@ func stack_const_graph.init.with_ast (stack_ast) (stack_const_graph) in -- ast
                 fi
                 consts states i 1 +
             end
-        pool pop
+        pool
+        pop
         int.sizeof array.init.with_sz stack_const_graph.init
     end
 end
@@ -970,7 +1004,9 @@ func stack_const_graph.index (stack_const_graph, string) (int, bool) in -- graph
         graph stack_const_graph.consts array.count match count in
             0 while
                 dup count < if dup graph swp stack_const_graph.name name string.= not else false fi
-            loop 1 + pool
+            loop
+                1 +
+            pool
             dup count <
         end
     end
@@ -986,7 +1022,8 @@ func stack_const_graph.cycle.error (stack_preprocessor, stack_const_graph, int) 
                     text graph path k array.get unwrap int.* stack_const_graph.name string.concat " -> " string.concat
                     k 1 +
                 end
-            pool pop
+            pool
+            pop
         end
         graph i stack_const_graph.name string.concat "\n" string.concat
         match message in pre graph i stack_const_graph.get stack_ast_const.name message stack_preprocessor.fail end
@@ -1002,7 +1039,9 @@ func stack_const_graph.visit.name (stack_preprocessor, stack_const_graph, stack_
                 fi
                 pre graph j stack_const_graph.visit
             end
-        else pop fi
+        else
+            pop
+        fi
     end
 end
 
@@ -1029,7 +1068,8 @@ func stack_const_graph.visit.exprs (stack_preprocessor, stack_const_graph, array
                 pop
             end
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -1051,7 +1091,8 @@ func stack_preprocessor.run.check.consts (stack_preprocessor, stack_ast) () in -
             0 while dup graph stack_const_graph.consts array.count < loop
                 dup pre graph rot stack_const_graph.visit
                 1 +
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -1095,13 +1136,15 @@ func stack_preprocessor.data.duplicated (stack_preprocessor) (bool) in -- pre
                                     rot pop true rot'
                                 fi
                                 1 +
-                            pool pop
+                            pool
+                            pop
                             names name string.& array.append unwrap
                         end
                     fi
                 end
                 1 +
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -1124,7 +1167,8 @@ func stack_preprocessor.run.check.duplicates (stack_preprocessor, stack_ast) () 
                     i
                 end
                 1 +
-            pool pop
+            pool
+            pop
         end
     end
 end

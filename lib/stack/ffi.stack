@@ -6,12 +6,18 @@
 
 -- The System V AMD64 register of the integer argument i, for i < 6.
 func stack_assembler.extern.register (int) (string) in -- i
-    dup 0 = if pop "rdi"
-    else dup 1 = if pop "rsi"
-    else dup 2 = if pop "rdx"
-    else dup 3 = if pop "rcx"
-    else dup 4 = if pop "r8"
-    else pop "r9"
+    dup 0 = if
+        pop "rdi"
+    else dup 1 = if
+        pop "rsi"
+    else dup 2 = if
+        pop "rdx"
+    else dup 3 = if
+        pop "rcx"
+    else dup 4 = if
+        pop "r8"
+    else
+        pop "r9"
     fi fi fi fi fi
 end
 
@@ -24,15 +30,17 @@ func stack_assembler.extern.alias (stack_assembler, string) (string, bool) in --
             else
                 false
             fi
-        loop 1 + pool -- i
+        loop
+            1 +
+        pool -- i
 
         dup symbols array.count >= dup if symbols symbol string.& array.append unwrap fi -- i, new
         swp int.show "ffi." swp string.concat swp
     end
 end
 
-const STACK_EXTERN_ARG_GP    0
-const STACK_EXTERN_ARG_XMM   1
+const STACK_EXTERN_ARG_GP 0
+const STACK_EXTERN_ARG_XMM 1
 const STACK_EXTERN_ARG_STACK 2
 
 -- True when the type of argument i is float.
@@ -47,7 +55,8 @@ func stack_assembler.extern.counts (array, int) (int, int) in -- array<node>, i
             match g x j in
                 args j stack_assembler.extern.float if g x 1 + else g 1 + x fi j 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -64,9 +73,7 @@ func stack_assembler.extern.slot (array, int) (int, int) in -- array<node>, i
         args i stack_assembler.extern.counts match g x in
             args i stack_assembler.extern.float if
                 x 8 < if STACK_EXTERN_ARG_XMM x else STACK_EXTERN_ARG_STACK g x stack_assembler.extern.spill fi
-            else
-                g 6 < if STACK_EXTERN_ARG_GP g else STACK_EXTERN_ARG_STACK g x stack_assembler.extern.spill fi
-            fi
+            else g 6 < if STACK_EXTERN_ARG_GP g else STACK_EXTERN_ARG_STACK g x stack_assembler.extern.spill fi fi
         end
     end
 end
@@ -117,7 +124,8 @@ func stack_assembler.emit.extern (stack_assembler, stack_ast_extern) () in -- as
                         asm "    mov     qword [rsp + " base i 8 * + int.show string.concat "], rax" string.concat emit
                         i
                     end
-                pool pop
+                pool
+                pop
 
                 direct not if
                     0 while dup count < loop
@@ -132,7 +140,8 @@ func stack_assembler.emit.extern (stack_assembler, stack_ast_extern) () in -- as
                             end
                             i 1 +
                         end
-                    pool pop
+                    pool
+                    pop
                 fi
 
                 0 while dup count < loop
@@ -150,7 +159,8 @@ func stack_assembler.emit.extern (stack_assembler, stack_ast_extern) () in -- as
                         end
                         i 1 +
                     end
-                pool pop
+                pool
+                pop
 
                 direct spill 0 > and if asm "    add     rsp, " regs 8 * int.show string.concat emit fi
                 asm "    call    " alias string.concat emit
@@ -185,12 +195,12 @@ func stack_assembler.extern.symbol.invalid (string) (int) in -- symbol
         -1 0 while dup symbol string.len < loop
             match found i in
                 symbol i string.!! match b in
-                    found 0 < b BYTE_SPACE <= b BYTE_~ > or b BYTE_' = or b BYTE_QUOTE = or and
-                    if b else found fi
+                    found 0 < b BYTE_SPACE <= b BYTE_~ > or b BYTE_' = or b BYTE_QUOTE = or and if b else found fi
                 end
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -210,15 +220,17 @@ func stack_assembler.check.externs (stack_ast) (bool) in -- ast
                                     decl stack_ast_extern.symbol "extern " name string.concat
                                     " has an empty symbol\n" string.concat stack_assembler.extern.error
                                     pop false
-                                else symbol stack_assembler.extern.symbol.invalid match b in
-                                    b 0 >= if
-                                        decl stack_ast_extern.symbol "extern " name string.concat
-                                        " symbol has invalid byte " string.concat b stack_assembler.hex string.concat
-                                        ", expected printable ASCII without spaces or quotes\n" string.concat
-                                        stack_assembler.extern.error
-                                        pop false
-                                    fi
-                                end fi
+                                else
+                                    symbol stack_assembler.extern.symbol.invalid match b in
+                                        b 0 >= if
+                                            decl stack_ast_extern.symbol "extern " name string.concat
+                                            " symbol has invalid byte " string.concat b stack_assembler.hex string.concat
+                                            ", expected printable ASCII without spaces or quotes\n" string.concat
+                                            stack_assembler.extern.error
+                                            pop false
+                                        fi
+                                    end
+                                fi
                             end
                         end
                     else
@@ -227,6 +239,7 @@ func stack_assembler.check.externs (stack_ast) (bool) in -- ast
                 end
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end

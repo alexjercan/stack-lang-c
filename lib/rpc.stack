@@ -50,7 +50,8 @@ func rpc.reader.fill (rpc.reader) (int) in
             sys.read
         pool
         match n in
-            n 0 > if r r rpc.reader.last n + rpc.reader.last.set n
+            n 0 > if
+                r r rpc.reader.last n + rpc.reader.last.set n
             else n 0 = if 0 else -1 fi fi
         end
     end
@@ -64,7 +65,8 @@ end
 func rpc.reader.find (rpc.reader, int) (int) in
     match r from in
         from 0 + -1 while -- i, at
-            match i at in i at at 0 < i 3 + r rpc.reader.last < and end loop
+            match i at in i at at 0 < i 3 + r rpc.reader.last < and end
+        loop
             match i _at in
                 i 1 + r i rpc.reader.crlf r i 2 + rpc.reader.crlf and if i else -1 fi
             end
@@ -96,7 +98,8 @@ end
 func rpc.reader.name= (rpc.reader, int, int, string) (bool) in
     match r a b name in
         b a - name string.len = 0 while -- ok, k
-            match ok k in ok k ok k name string.len < and end loop
+            match ok k in ok k ok k name string.len < and end
+        loop
             match _ok k in
                 r a k + rpc.reader.byte match c in c BYTE_A >= c BYTE_Z <= and if c 32 + else c fi end
                 name k string.!! = k 1 +
@@ -112,10 +115,12 @@ func rpc.reader.length (rpc.reader, int, int) (int) in
     match r a b in
         a b < if
             a 0 + 0 while -- i, n
-                match i n in i n i b < n 0 >= and end loop
+                match i n in i n i b < n 0 >= and end
+            loop
                 match i n in
                     r i rpc.reader.byte match c in
-                        c byte.isdigit not if -1
+                        c byte.isdigit not if
+                            -1
                         else n RPC_MAX_BODY > if n else n 10 * c BYTE_0 - + fi fi
                     end
                     i 1 + swp
@@ -123,7 +128,9 @@ func rpc.reader.length (rpc.reader, int, int) (int) in
             pool
             swp pop
             dup RPC_MAX_BODY > if pop -2 fi
-        else -1 fi
+        else
+            -1
+        fi
     end
 end
 
@@ -133,31 +140,42 @@ func rpc.reader.line (rpc.reader, int, int) (int, string) in
     match r a b in
         a while dup b < if r over rpc.reader.byte BYTE_: = not else false fi loop 1 + pool
         match colon in
-            colon b = if -1 "invalid header line"
+            colon b = if
+                -1 "invalid header line"
             else
                 true a 0 + while -- ok, i
-                    match ok i in ok i ok i colon < and end loop
+                    match ok i in ok i ok i colon < and end
+                loop
                     match _ok i in r i rpc.reader.byte rpc.token.byte i 1 + end
                 pool
-                pop colon a > and not if -1 "invalid header name"
+                pop colon a > and not if
+                    -1 "invalid header name"
                 else
                     colon 1 + while dup b < if r over rpc.reader.byte rpc.ows else false fi loop 1 + pool
                     b while dup2 < if r over 1 - rpc.reader.byte rpc.ows else false fi loop 1 - pool
                     match va vb in
                         true va 0 + while -- ok, i
-                            match ok i in ok i ok i vb < and end loop
+                            match ok i in ok i ok i vb < and end
+                        loop
                             match _ok i in
                                 r i rpc.reader.byte match c in c 32 >= c 127 < and c BYTE_\T = or end i 1 +
                             end
                         pool
-                        pop not if -1 "invalid header value"
+                        pop not if
+                            -1 "invalid header value"
                         else r a colon "content-length" rpc.reader.name= if
                             r va vb rpc.reader.length match n in
-                                n -1 = if -1 "invalid Content-Length"
-                                else n -2 = if -1 "Content-Length is too large"
-                                else n "" fi fi
+                                n -1 = if
+                                    -1 "invalid Content-Length"
+                                else n -2 = if
+                                    -1 "Content-Length is too large"
+                                else
+                                    n ""
+                                fi fi
                             end
-                        else -1 "" fi fi
+                        else
+                            -1 ""
+                        fi fi
                     end
                 fi
             fi
@@ -170,14 +188,20 @@ end
 func rpc.reader.headers (rpc.reader, int, int) (int, string) in
     match r a b in
         a 0 + -1 "" while -- i, len, err
-            match i len err in i len err i b < err string.len 0 = and end loop
+            match i len err in i len err i b < err string.len 0 = and end
+        loop
             match i len _err in
                 r i b rpc.reader.eol match j in
                     r i j rpc.reader.line match n err in
-                        err string.len 0 > if j 2 + len err
-                        else n 0 < if j 2 + len ""
-                        else len 0 >= if j 2 + len "duplicate Content-Length"
-                        else j 2 + n "" fi fi fi
+                        err string.len 0 > if
+                            j 2 + len err
+                        else n 0 < if
+                            j 2 + len ""
+                        else len 0 >= if
+                            j 2 + len "duplicate Content-Length"
+                        else
+                            j 2 + n ""
+                        fi fi fi
                     end
                 end
             end
@@ -204,7 +228,8 @@ func rpc.reader.next (rpc.reader) (string, int, string) in
                     else
                         r rpc.reader.used 3 - dup 0 < if pop 0 fi
                         r rpc.reader.fill match n in
-                            n 0 > if at RPC_MESSAGE "" true
+                            n 0 > if
+                                at RPC_MESSAGE "" true
                             else n 0 = if
                                 at r rpc.reader.used 0 = if RPC_EOF "" else RPC_ERROR "unexpected end of input in header" fi false
                             else
@@ -225,12 +250,17 @@ func rpc.reader.next (rpc.reader) (string, int, string) in
                     else
                         at 4 + r rpc.reader.first - match skip in
                             RPC_MESSAGE "" while -- status, err
-                                match st _e in st _e st RPC_MESSAGE = r rpc.reader.used skip len + < and end loop
+                                match st _e in st _e st RPC_MESSAGE = r rpc.reader.used skip len + < and end
+                            loop
                                 pop2
                                 r rpc.reader.fill match n in
-                                    n 0 > if RPC_MESSAGE ""
-                                    else n 0 = if RPC_ERROR "unexpected end of input in body"
-                                    else RPC_ERROR "failed to read input" fi fi
+                                    n 0 > if
+                                        RPC_MESSAGE ""
+                                    else n 0 = if
+                                        RPC_ERROR "unexpected end of input in body"
+                                    else
+                                        RPC_ERROR "failed to read input"
+                                    fi fi
                                 end
                             pool
                             match st e in
@@ -240,7 +270,9 @@ func rpc.reader.next (rpc.reader) (string, int, string) in
                                         r r rpc.reader.first skip + len + rpc.reader.first.set
                                         len buf string.init RPC_MESSAGE ""
                                     end
-                                else "" st e fi
+                                else
+                                    "" st e
+                                fi
                             end
                         end
                     fi
@@ -254,12 +286,17 @@ end
 func rpc.write (int, ptr, int) (bool) in
     match fd p n in
         0 true while -- done, ok
-            match done ok in done ok ok done n < and end loop
+            match done ok in done ok ok done n < and end
+        loop
             match done _ok in
                 fd p done ptr.+ n done - sys.write match w in
-                    w 0 > if done w + true
-                    else w RPC_EINTR = if done true
-                    else done false fi fi
+                    w 0 > if
+                        done w + true
+                    else w RPC_EINTR = if
+                        done true
+                    else
+                        done false
+                    fi fi
                 end
             end
         pool

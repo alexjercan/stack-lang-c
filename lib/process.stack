@@ -17,10 +17,14 @@ func process.executable (string) (bool) in -- path
                 p buf sys.stat 0 = if
                     buf STAT_MODE_OFF ptr.+ int.* 0 + S_IFMT & S_IFREG =
                     p X_OK sys.access 0 = and
-                else false fi
+                else
+                    false
+                fi
                 buf ptr.free
             end
-        else false fi
+        else
+            false
+        fi
         p ptr.free
     end
 end
@@ -35,7 +39,8 @@ func process.which (string) (string, bool) in -- name
         else
             "PATH" os.env.get not if pop "/bin:/usr/bin" fi
             "" false true while -- rest, result, found, more
-                match rest result found more in rest result found more found not more and end loop
+                match rest result found more in rest result found more found not more and end
+            loop
                 match rest _result _found _more in
                     rest ":" string.cut match dir tail more in
                         dir string.len 0 = if "." else dir fi "/" string.concat name string.concat
@@ -99,7 +104,9 @@ func process.run (string, array, int) (int, bool) in -- path, args, out
                         fi
                         pid 0 > if pid process.wait else 0 false fi
                     end
-                else 0 false fi
+                else
+                    0 false
+                fi
                 argv cstr.array.free
             end
             file ptr.free

@@ -62,7 +62,8 @@ func stack_driver.inputs.has (array, stack_file_id) (bool) in -- files, id
                 found files i array.get unwrap stack_file_id.* id stack_file_id.= or
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -79,7 +80,9 @@ func stack_driver.output.check (string, array) (bool) in -- output, files
                     files
                     buf STAT_DEV_OFF ptr.+ int.* 0 + buf STAT_INO_OFF ptr.+ int.* 0 + stack_file_id.init
                     stack_driver.inputs.has not
-                else true fi
+                else
+                    true
+                fi
                 buf ptr.free
             end
             p ptr.free
@@ -106,33 +109,41 @@ func stack_driver.assembly (stack_ast, string, array) (int) in -- ast, output, f
                     "I/O error: cannot open output file \"" output string.concat "\"\n" string.concat
                     STDERR swp stdlib.fwrite pop
                     fd 1
-                else fd stdlib.fidentity match dev ino ok in
-                    ok not if
-                        "I/O error: cannot stat output file \"" output string.concat "\"\n" string.concat
-                        STDERR swp stdlib.fwrite pop
-                        fd stdlib.fclose pop fd 1
-                    else files dev ino stack_file_id.init stack_driver.inputs.has if
-                        output stack_driver.output.error
-                        fd stdlib.fclose pop fd 1
-                    -- Devices and pipes cannot be truncated: they give EINVAL.
-                    else fd 0 sys.ftruncate match r in r 0 = r EINVAL = or end not if
-                        "I/O error: cannot truncate output file \"" output string.concat "\"\n" string.concat
-                        STDERR swp stdlib.fwrite pop
-                        fd stdlib.fclose pop fd 1
-                    else
-                        fd 0
-                    fi fi fi
-                end fi
+                else
+                    fd stdlib.fidentity match dev ino ok in
+                        ok not if
+                            "I/O error: cannot stat output file \"" output string.concat "\"\n" string.concat
+                            STDERR swp stdlib.fwrite pop
+                            fd stdlib.fclose pop fd 1
+                        else files dev ino stack_file_id.init stack_driver.inputs.has if
+                            output stack_driver.output.error
+                            fd stdlib.fclose pop fd 1
+                            -- Devices and pipes cannot be truncated: they give EINVAL.
+                        else
+                            fd 0 sys.ftruncate match r in r 0 = r EINVAL = or end not if
+                                "I/O error: cannot truncate output file \"" output string.concat "\"\n" string.concat
+                                STDERR swp stdlib.fwrite pop
+                                fd stdlib.fclose pop fd 1
+                            else
+                                fd 0
+                            fi
+                        fi fi
+                    end
+                fi
             end
         fi
         match fd status in
-            status 0 = not if status else
+            status 0 = not if
+                status
+            else
                 fd stack_assembler.init.with_fd match asm in
                     asm ast stack_assembler.emit
                     asm stack_assembler.ok
                     output string.len 0 > if fd stdlib.fclose and fi
                 end
-                if 0 else
+                if
+                    0
+                else
                     "I/O error: cannot write assembly output\n" STDERR swp stdlib.fwrite pop 1
                 fi
             fi
@@ -183,7 +194,9 @@ end
 -- Build in the temporary files asm and obj. Return the exit status.
 func stack_driver.build.files (stack_ast, string, string, string, array) (int) in -- ast, asm, obj, output, link
     match ast asm obj output link in
-        ast asm stack_driver.write not if 1 else
+        ast asm stack_driver.write not if
+            1
+        else
             "/dev/null" cstr.from match p _ok in
                 p O_WRONLY O_CLOEXEC | 0 sys.open
                 p ptr.free
@@ -197,7 +210,9 @@ func stack_driver.build.files (stack_ast, string, string, string, array) (int) i
                 fi
             end
             match status in
-                status 0 = not if status else
+                status 0 = not if
+                    status
+                else
                     "-nostartfiles" "-no-pie" stack_driver.args match args in
                         args obj string.& array.append unwrap
                         args link array.extend unwrap
@@ -229,7 +244,9 @@ end
 -- the input files, which the build must not write. Return the exit status.
 func stack_driver.build (stack_ast, string, array, array) (int) in -- ast, output, link, files
     match ast output link files in
-        output files stack_driver.output.check not if 1 else
+        output files stack_driver.output.check not if
+            1
+        else
             "slc-" os.tempdir.create match dir ok in
                 ok not if
                     "cannot create a temporary directory" stack_driver.error 1

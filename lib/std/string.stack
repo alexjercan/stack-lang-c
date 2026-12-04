@@ -47,7 +47,8 @@ end
 func string.repeat (string, int) (string) in -- s, n
     match s n in
         "" 0 while -- result, i
-            dup n < loop -- result, i
+            dup n <
+        loop -- result, i
             match r i in
                 r s string.concat
                 i 1 +
@@ -99,7 +100,8 @@ end
 func string.index (string, string) (int, bool) in -- haystack, needle
     match s sep in
         0 true while -- i, run
-            match i ok in i ok i s string.len < ok and end loop -- i, run
+            match i ok in i ok i s string.len < ok and end
+        loop -- i, run
             match i ok in
                 i sep string.len + s string.len <= if
                     s string.str i ptr.+ sep string.str sep string.len ptr.memcmp 0 =
@@ -149,7 +151,9 @@ func string.trim_right (string) (string) in
             dup 0 > if
                 dup 1 - -- n, n-1
                 s swp string.!! byte.isspace -- n, bool
-            else false fi
+            else
+                false
+            fi
         loop
             1 -
         pool -- n-x

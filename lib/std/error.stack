@@ -24,5 +24,7 @@ func error.unwrap (error) () in
     dup error.ok not if
         error.message "\n" string.concat string.stderr
         panic
-    else pop fi
+    else
+        pop
+    fi
 end

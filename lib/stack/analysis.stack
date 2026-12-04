@@ -9,15 +9,15 @@
 -- the type checker. Offsets are byte offsets in the text of the file.
 
 -- Kinds of names in the file.
-const STACK_REF_CALL 0    -- a name in a body: a constant, a function or nothing
-const STACK_REF_BOUND 1   -- a name in a body that a match binds
+const STACK_REF_CALL 0 -- a name in a body: a constant, a function or nothing
+const STACK_REF_BOUND 1 -- a name in a body that a match binds
 const STACK_REF_BINDING 2 -- a match binding
-const STACK_REF_TYPE 3    -- a type in a signature or a data field
-const STACK_REF_FUNC 4    -- the name of a func
-const STACK_REF_DATA 5    -- the name of a data type
-const STACK_REF_FIELD 6   -- the name of a data field
-const STACK_REF_CONST 7   -- the name of a const
-const STACK_REF_EXTERN 8  -- the name of an extern
+const STACK_REF_TYPE 3 -- a type in a signature or a data field
+const STACK_REF_FUNC 4 -- the name of a func
+const STACK_REF_DATA 5 -- the name of a data type
+const STACK_REF_FIELD 6 -- the name of a data field
+const STACK_REF_CONST 7 -- the name of a const
+const STACK_REF_EXTERN 8 -- the name of an extern
 
 -- The bytes [start, stop) of a name. decl is the stack_ast_func of
 -- STACK_REF_FUNC, the stack_ast_data of STACK_REF_DATA, the stack_ast_const
@@ -30,7 +30,7 @@ data stack_ref (int kind, int start, int stop, string name, ptr decl, int bind)
 -- Kinds of definitions that the type checker accepts.
 const STACK_DECL_DATA 0
 const STACK_DECL_FUNC 1
-const STACK_DECL_REF 2   -- T.& of a data type
+const STACK_DECL_REF 2 -- T.& of a data type
 const STACK_DECL_DEREF 3 -- T.* of a data type
 const STACK_DECL_EXTERN 4
 
@@ -81,10 +81,13 @@ func stack_scope.find (array, string) (int, bool) in -- scope, name
                     scope i array.get unwrap stack_ast_node.* match node in
                         node stack_ast_node.value name string.= if node stack_ast_node.pos 0 + else pos fi
                     end
-                else pos fi
+                else
+                    pos
+                fi
                 i
             end
-        pool pop
+        pool
+        pop
         dup 0 >=
     end
 end
@@ -93,7 +96,8 @@ func stack_analysis.names.nodes (array, int, array) () in -- array<stack_ref>, k
     match refs kind nodes in
         0 while dup nodes array.count < loop
             match i in refs kind nodes i array.get unwrap stack_ast_node.* ptr.null stack_ref.add i 1 + end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -134,7 +138,8 @@ func stack_analysis.names.exprs (array, array, ptr, array) () in -- array<stack_
                                             end
                                             j 1 +
                                         end
-                                    pool pop
+                                    pool
+                                    pop
                                     refs scope owner m stack_ast_match.exprs stack_analysis.names.exprs
                                     0 while dup binds array.count < loop scope array.pop unwrap 1 + pool pop
                                 end
@@ -149,7 +154,8 @@ func stack_analysis.names.exprs (array, array, ptr, array) () in -- array<stack_
                 end
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -174,7 +180,8 @@ func stack_analysis.names (stack_ast) (array) in
                                                     end
                                                     j 1 +
                                                 end
-                                            pool pop
+                                            pool
+                                            pop
                                         end
                                     end
                                 end
@@ -188,22 +195,27 @@ func stack_analysis.names (stack_ast) (array) in
                                     end
                                 end
                             else kind STACK_AST_FEATURE_CONST = if
-                                feat stack_ast_feature.feature match p in p stack_ast_const.* match c in
-                                    refs STACK_REF_CONST c stack_ast_const.name p stack_ref.add
-                                    refs scope ptr.null c stack_ast_const.exprs stack_analysis.names.exprs
-                                end end
+                                feat stack_ast_feature.feature match p in
+                                    p stack_ast_const.* match c in
+                                        refs STACK_REF_CONST c stack_ast_const.name p stack_ref.add
+                                        refs scope ptr.null c stack_ast_const.exprs stack_analysis.names.exprs
+                                    end
+                                end
                             else kind STACK_AST_FEATURE_EXTERN = if
-                                feat stack_ast_feature.feature match p in p stack_ast_extern.* match x in
-                                    refs STACK_REF_EXTERN x stack_ast_extern.name p stack_ref.add
-                                    refs STACK_REF_TYPE x stack_ast_extern.args stack_analysis.names.nodes
-                                    refs STACK_REF_TYPE x stack_ast_extern.rets stack_analysis.names.nodes
-                                end end
+                                feat stack_ast_feature.feature match p in
+                                    p stack_ast_extern.* match x in
+                                        refs STACK_REF_EXTERN x stack_ast_extern.name p stack_ref.add
+                                        refs STACK_REF_TYPE x stack_ast_extern.args stack_analysis.names.nodes
+                                        refs STACK_REF_TYPE x stack_ast_extern.rets stack_analysis.names.nodes
+                                    end
+                                end
                             fi fi fi fi
                         end
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             scope array.items ptr.free
             scope array.& ptr.free
             refs
@@ -240,7 +252,8 @@ func stack_analysis.defines (stack_ast) (array) in
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             0 while dup features array.count < loop
                 match i in
                     features i array.get unwrap stack_ast_feature.* match feat in
@@ -258,7 +271,8 @@ func stack_analysis.defines (stack_ast) (array) in
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             decls
         end
     end
@@ -281,7 +295,8 @@ func stack_analysis.build (string, string, stack_file_id, array, array, ptr) (st
                         end
                         i 1 +
                     end
-                pool pop
+                pool
+                pop
                 pre ast stack_preprocessor.load pop2
                 stack_ast.init.empty stack_context.init.base pre stack_preprocessor.user stack_analysis.defines
                 match base ctx decls in
@@ -317,7 +332,8 @@ func stack_analysis.free (stack_analysis) () in
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             decls array.items ptr.free
         end
         an stack_analysis.docs array.* match docs in
@@ -326,7 +342,8 @@ func stack_analysis.free (stack_analysis) () in
                     docs i array.get unwrap stack_doc.* stack_doc.free
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             docs array.items ptr.free
             docs array.& ptr.free
         end
@@ -346,10 +363,13 @@ func stack_analysis.find (stack_analysis, int) (stack_ref, bool) in -- an, offse
                         refs i array.get unwrap stack_ref.* match r in
                             r stack_ref.start offset <= offset r stack_ref.stop < and if i else found fi
                         end
-                    else found fi
+                    else
+                        found
+                    fi
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             match found in
                 found 0 >= if
                     refs found array.get unwrap stack_ref.* true
@@ -369,7 +389,8 @@ func stack_analysis.decl (stack_analysis, string) (stack_decl, bool) in -- an, n
                     found 0 < decls i array.get unwrap stack_decl.* stack_decl.name name string.= and if i else found fi
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             match found in
                 found 0 >= if
                     decls found array.get unwrap stack_decl.* true
@@ -390,10 +411,14 @@ func stack_analysis.helper (stack_analysis, string) (stack_helper, bool) in -- a
                     and if i else found fi
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             match found in
-                found 0 >= if helpers found array.get unwrap stack_helper.* true
-                else ptr.null stack_helper.* false fi
+                found 0 >= if
+                    helpers found array.get unwrap stack_helper.* true
+                else
+                    ptr.null stack_helper.* false
+                fi
             end
         end
     end
@@ -409,15 +434,20 @@ func stack_analysis.const (stack_analysis, string) (stack_ast_const, bool) in --
                         found 0 < feat stack_ast_feature.kind STACK_AST_FEATURE_CONST = and if
                             feat stack_ast_feature.feature stack_ast_const.* stack_ast_const.name stack_ast_node.value
                             name string.= if i else found fi
-                        else found fi
+                        else
+                            found
+                        fi
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             match found in
                 found 0 >= if
                     features found array.get unwrap stack_ast_feature.* stack_ast_feature.feature stack_ast_const.* true
-                else ptr.null stack_ast_const.* false fi
+                else
+                    ptr.null stack_ast_const.* false
+                fi
             end
         end
     end
@@ -454,18 +484,28 @@ func stack_string.quote (string) (string) in -- s
         "\"" 0 while dup s string.len < loop
             match out i in
                 s i string.!! match c in
-                    c BYTE_QUOTE = if "\\\""
-                    else c BYTE_\ = if "\\\\"
-                    else c BYTE_\N = if "\\n"
-                    else c BYTE_\T = if "\\t"
-                    else c 13 = if "\\r"
-                    else c 8 = if "\\b"
-                    else c 12 = if "\\f"
-                    else s i 1 string.substr fi fi fi fi fi fi fi
+                    c BYTE_QUOTE = if
+                        "\\\""
+                    else c BYTE_\ = if
+                        "\\\\"
+                    else c BYTE_\N = if
+                        "\\n"
+                    else c BYTE_\T = if
+                        "\\t"
+                    else c 13 = if
+                        "\\r"
+                    else c 8 = if
+                        "\\b"
+                    else c 12 = if
+                        "\\f"
+                    else
+                        s i 1 string.substr
+                    fi fi fi fi fi fi fi
                 end
                 out swp string.concat i 1 +
             end
-        pool pop
+        pool
+        pop
         "\"" string.concat
     end
 end
@@ -493,7 +533,8 @@ func stack_ast_data.text (stack_ast_data) (string) in
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             ")" string.concat
         end
     end
@@ -553,7 +594,9 @@ func stack_doc.segment (string, int, int) (string) in -- text, i, e
                 j 2 + match k in
                     k e < if text k string.!! BYTE_SPACE = else false fi if k 1 + else k fi
                 end
-            else i fi
+            else
+                i
+            fi
         end
         match k in text k e k - string.substr end
     end
@@ -578,7 +621,8 @@ func stack_doc.comment (string, int, int) (string, bool) in -- text, i, e
                                 out s k 1 +
                             fi
                         end
-                    pool pop2 true
+                    pool
+                    pop2 true
                 end
             fi
         end
@@ -603,12 +647,17 @@ func stack_doc.block (string, int, int) (string) in -- text, s, lo
                         end
                     end
                 end
-            pool pop2
+            pool
+            pop2
             -- lines is from the bottom up.
-            0 while dup lines array.count < if dup lines swp array.get unwrap string.* string.len 0 = else false fi loop
+            0 while
+                dup lines array.count < if dup lines swp array.get unwrap string.* string.len 0 = else false fi
+            loop
                 1 +
             pool
-            lines array.count while dup2 < if dup 1 - lines swp array.get unwrap string.* string.len 0 = else false fi loop
+            lines array.count while
+                dup2 < if dup 1 - lines swp array.get unwrap string.* string.len 0 = else false fi
+            loop
                 1 -
             pool
             match lo' hi in
@@ -617,7 +666,8 @@ func stack_doc.block (string, int, int) (string) in -- text, s, lo
                         out k hi < if "\n" string.concat fi lines k 1 - array.get unwrap string.* string.concat
                         k 1 -
                     end
-                pool pop
+                pool
+                pop
             end
             lines array.items ptr.free
             lines array.& ptr.free
@@ -664,17 +714,21 @@ func stack_doc.find (array, stack_file_id, ptr, int) (string, string, bool) in -
             match found i in
                 found 0 < if
                     docs i array.get unwrap stack_doc.* match d in
-                        d stack_doc.buffer buffer ptr.= d stack_doc.pos pos = and d stack_doc.id id stack_file_id.= and
-                        if i else found fi
+                        d stack_doc.buffer buffer ptr.= d stack_doc.pos pos = and d stack_doc.id id stack_file_id.= and if i else found fi
                     end
-                else found fi
+                else
+                    found
+                fi
                 i 1 +
             end
-        pool pop
+        pool
+        pop
         match found in
             found 0 >= if
                 docs found array.get unwrap stack_doc.* match d in d stack_doc.text d stack_doc.code true end
-            else "" "" false fi
+            else
+                "" "" false
+            fi
         end
     end
 end
@@ -709,15 +763,16 @@ func stack_doc_scan.step (stack_doc_scan, array, stack_file_id, string, int, int
                     s s stack_doc_scan.depth 0 + opens if 1 + fi closes if 1 - fi stack_doc_scan.depth.set true
                 else
                     opens k STACK_TOKEN_NAME = or k STACK_TOKEN_NUMBER = or k STACK_TOKEN_FLOAT = or k STACK_TOKEN_BOOLEAN = or
-                    k STACK_TOKEN_STRING = or
-                    if
+                    k STACK_TOKEN_STRING = or if
                         s opens if 1 else 0 fi stack_doc_scan.depth.set true
                     else
                         s docs id text stack_doc_scan.close false
                     fi
                 fi
                 dup if s e stack_doc_scan.stop.set fi
-            else false fi
+            else
+                false
+            fi
             not if
                 s stack_doc_scan.kind 0 + match pending in
                     s 0 stack_doc_scan.kind.set
@@ -754,7 +809,8 @@ func stack_doc.lex (array, stack_file_id, string) () in -- array<stack_doc>, id,
                         stack_doc_scan.step
                         lexer stack_lexer.next
                     end
-                pool pop
+                pool
+                pop
             end
             s docs id text stack_doc_scan.close
             s stack_doc_scan.& ptr.free
@@ -771,12 +827,15 @@ func stack_modules.with_text (array, ptr) (stack_file_id, bool) in -- modules, b
             match id found i in
                 found if
                     id true
-                else modules i array.get unwrap stack_module.* match m in
-                    m stack_module.text string.str buffer ptr.= if m stack_module.id true else id false fi
-                end fi
+                else
+                    modules i array.get unwrap stack_module.* match m in
+                        m stack_module.text string.str buffer ptr.= if m stack_module.id true else id false fi
+                    end
+                fi
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -796,7 +855,8 @@ func stack_docs.prune (array, array) () in -- array<stack_doc>, modules
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             docs array.items ptr.free
             docs array.& kept array.& array.sizeof ptr.@ pop
             kept array.& ptr.free
@@ -845,7 +905,7 @@ data stack_types
     , stack_ast base
     )
 
-const STACK_NAME_BASE 5  -- a builtin symbol
+const STACK_NAME_BASE 5 -- a builtin symbol
 const STACK_NAME_CONST 6 -- a constant
 
 func stack_types.new (array, stack_ast) (ptr) in -- array<stack_decl>, base
@@ -860,17 +920,21 @@ func stack_ints.has (array, int) (bool) in -- array<int>, n
     match xs n in
         false 0 while dup xs array.count < loop
             match found i in found xs i array.get unwrap int.* n = or i 1 + end
-        pool pop
+        pool
+        pop
     end
 end
 
 func stack_types.kind (stack_types, int) (int) in -- types, id
     match types id in
         types stack_types.builtins stack_context.symbols array.count match nb in
-            id nb < if STACK_NAME_BASE
+            id nb < if
+                STACK_NAME_BASE
             else id nb - types stack_types.decls array.count < if
                 types stack_types.decls id nb - array.get unwrap stack_decl.* stack_decl.kind
-            else STACK_NAME_CONST fi fi
+            else
+                STACK_NAME_CONST
+            fi fi
         end
     end
 end
@@ -897,9 +961,13 @@ end
 func stack_types.name (stack_types, int) (string) in -- types, id
     match types id in
         types id stack_types.kind match kind in
-            kind STACK_NAME_BASE = if types id stack_types.symbol stack_context_symbol.name
-            else kind STACK_NAME_CONST = if types id stack_types.const stack_ast_const.name stack_ast_node.value
-            else types id stack_types.decl stack_decl.name fi fi
+            kind STACK_NAME_BASE = if
+                types id stack_types.symbol stack_context_symbol.name
+            else kind STACK_NAME_CONST = if
+                types id stack_types.const stack_ast_const.name stack_ast_node.value
+            else
+                types id stack_types.decl stack_decl.name
+            fi fi
         end
     end
 end
@@ -911,7 +979,8 @@ func stack_types.hash (string) (int) in -- name
             n n 0 > if
                 0 while dup 5 < loop -- h, k
                     match h k in h 31 * s n 1 - k * 4 / string.!! + k 1 + end
-                pool pop
+                pool
+                pop
             fi
         end
     end
@@ -929,11 +998,14 @@ func stack_types.find (stack_types, string, bool) (int, int) in -- types, name, 
                         types id stack_types.kind STACK_NAME_CONST = if consts else consts not fi
                         types id stack_types.name name string.= and if
                             first 0 < id first < or if id else first fi count 1 +
-                        else first count fi
+                        else
+                            first count
+                        fi
                     end
                     slot 1 + table array.count %
                 end
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -950,7 +1022,8 @@ func stack_types.consts.add (array, stack_ast) () in -- array<ptr>, ast
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -978,7 +1051,8 @@ func stack_types.build (stack_types, stack_analysis) () in -- types, an
                         table swp id int.& array.set unwrap
                         id 1 +
                     end
-                pool pop
+                pool
+                pop
             end
         end
         types true stack_types.built.set
@@ -1020,7 +1094,8 @@ func stack_exprs.copy (array) (array) in -- array<stack_ast_expr>
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             out
         end
     end
@@ -1051,7 +1126,8 @@ func stack_exprs.free (array) () in -- array<stack_ast_expr>
                 end
                 i 1 +
             end
-        pool pop
+        pool
+        pop
         exprs array.items ptr.free
     end
 end
@@ -1079,7 +1155,8 @@ func stack_exprs.names (array, array, array) () in -- array<stack_ast_expr>, nam
                                             array.append unwrap
                                             j 1 +
                                         end
-                                    pool pop
+                                    pool
+                                    pop
                                 end
                                 m stack_ast_match.exprs names binds stack_exprs.names
                             end
@@ -1093,7 +1170,8 @@ func stack_exprs.names (array, array, array) () in -- array<stack_ast_expr>, nam
                 end
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -1106,10 +1184,14 @@ func stack_types.visit (stack_types, array, array, array) (bool) in -- types, na
             match ok i in
                 ok if
                     types names i array.get unwrap string.* true stack_types.find match id count in
-                        count 0 = if true
-                        else count 1 > if false
-                        else active id stack_ints.has if false
-                        else done id stack_ints.has if true
+                        count 0 = if
+                            true
+                        else count 1 > if
+                            false
+                        else active id stack_ints.has if
+                            false
+                        else done id stack_ints.has if
+                            true
                         else
                             stack_strings.new stack_strings.new match names' binds' in
                                 types id stack_types.const stack_ast_const.exprs names' binds' stack_exprs.names
@@ -1121,10 +1203,13 @@ func stack_types.visit (stack_types, array, array, array) (bool) in -- types, na
                             end
                         fi fi fi fi
                     end
-                else false fi
+                else
+                    false
+                fi
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -1143,7 +1228,8 @@ func stack_types.expand (stack_types, array) (bool) in -- types, body
                             stack_preprocessor.run.expand.exprs
                             k
                         end
-                    pool pop
+                    pool
+                    pop
                 fi
                 names array.items ptr.free binds array.items ptr.free
                 active array.items ptr.free done array.items ptr.free
@@ -1162,7 +1248,8 @@ func stack_types.need (stack_types, array, int, array) (bool) in -- types, names
             match ok i in
                 ok if
                     types names i array.get unwrap string.* false stack_types.find match id count in
-                        count 1 > if false
+                        count 1 > if
+                            false
                         else count 1 = if
                             types stack_types.marks id array.get unwrap int.* check = not if
                                 types stack_types.marks id check int.& array.set unwrap
@@ -1202,12 +1289,17 @@ func stack_types.need (stack_types, array, int, array) (bool) in -- types, names
                                 end
                             fi
                             true
-                        else true fi fi
+                        else
+                            true
+                        fi fi
                     end
-                else false fi
+                else
+                    false
+                fi
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -1275,7 +1367,8 @@ func stack_types.symbols (stack_types, stack_ast_func, array, array) (array, boo
                                         fi
                                         id 1 +
                                     end
-                                pool pop
+                                pool
+                                pop
                             end
                         fi
                         names array.items ptr.free sigs array.items ptr.free sigs' array.items ptr.free
@@ -1309,7 +1402,8 @@ func stack_types.symbols.free (stack_types, array, array) () in -- types, symbol
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
         end
         symbols array.items ptr.free
     end
@@ -1355,15 +1449,17 @@ func stack_analysis.bind.type (stack_analysis, stack_ast_func, int) (string, boo
             types stack_types.binds match binds in
                 -1 0 while dup binds array.count < loop -- found, i
                     match found i in
-                        found 0 < binds i array.get unwrap stack_context_bind.* stack_context_bind.pos pos = and
-                        if i else found fi
+                        found 0 < binds i array.get unwrap stack_context_bind.* stack_context_bind.pos pos = and if i else found fi
                         i 1 +
                     end
-                pool pop
+                pool
+                pop
                 match found in
                     found 0 >= if
                         binds found array.get unwrap stack_context_bind.* stack_context_bind.type true
-                    else "" false fi
+                    else
+                        "" false
+                    fi
                 end
             end
         end
@@ -1388,7 +1484,8 @@ func stack_types.free (ptr) () in
                         end
                         i 1 +
                     end
-                pool pop
+                pool
+                pop
                 symbols array.items ptr.free
             end
             types stack_types.consts array.items ptr.free
@@ -1407,43 +1504,75 @@ end
 -- The description of a builtin function, or empty.
 func stack_builtin.doc (string) (string) in
     match name in
-        name STACK_FUNC_PTR_ALLOC string.= if "Allocate n bytes."
-        else name STACK_FUNC_PTR_FREE string.= if "Free an allocated block."
-        else name STACK_FUNC_PTR_OFFSET string.= if "Add a byte offset."
-        else name STACK_FUNC_PTR_COPY string.= if "Copy n bytes from src to dst and return dst."
-        else name STACK_FUNC_INT_REF string.= if "Address of the value."
-        else name STACK_FUNC_PTR_REF string.= if "Address of the value."
-        else name STACK_FUNC_BOOL_REF string.= if "Address of the value."
-        else name STACK_FUNC_INT_DEREF string.= if "Dereference as int."
-        else name STACK_FUNC_PTR_DEREF string.= if "Dereference as ptr."
-        else name STACK_FUNC_BOOL_DEREF string.= if "Dereference as bool."
-        else name STACK_FUNC_DUP string.= if "Duplicate the top item."
-        else name STACK_FUNC_SWP string.= if "Swap the top two items."
-        else name STACK_FUNC_ROT string.= if "Rotate (a, b, c) to (b, c, a)."
-        else name STACK_FUNC_ROT4 string.= if "Rotate (a, b, c, d) to (b, c, d, a)."
-        else name STACK_FUNC_POP string.= if "Remove the top item."
-        else name STACK_FUNC_PLUS string.= if "Add two integers."
-        else name STACK_FUNC_MINUS string.= if "Subtract two integers."
-        else name STACK_FUNC_STAR string.= if "Multiply two integers."
-        else name STACK_FUNC_DIV string.= if "Signed integer division."
-        else name STACK_FUNC_MOD string.= if "Signed integer remainder."
-        else name STACK_FUNC_OR string.= if "Bitwise OR."
-        else name STACK_FUNC_AND string.= if "Bitwise AND."
-        else name STACK_FUNC_XOR string.= if "Bitwise XOR."
-        else name STACK_FUNC_SHL string.= if "Shift left"
-        else name STACK_FUNC_SHR string.= if "Shift right"
-        else name STACK_FUNC_GT string.= if "Greater than."
-        else name STACK_FUNC_LT string.= if "Less than."
-        else name STACK_FUNC_EQ string.= if "Equal."
-        else name STACK_FUNC_ENV string.= if "Pointer to the environment variable array."
-        else name STACK_FUNC_SYSCALL1 string.= if "Linux syscall with one argument."
-        else name STACK_FUNC_SYSCALL3 string.= if "Linux syscall with three arguments."
-        else name STACK_FUNC_PICK string.= if "duplicate item n on top of the stack as a pointer"
-        else ""
+        name STACK_FUNC_PTR_ALLOC string.= if
+            "Allocate n bytes."
+        else name STACK_FUNC_PTR_FREE string.= if
+            "Free an allocated block."
+        else name STACK_FUNC_PTR_OFFSET string.= if
+            "Add a byte offset."
+        else name STACK_FUNC_PTR_COPY string.= if
+            "Copy n bytes from src to dst and return dst."
+        else name STACK_FUNC_INT_REF string.= if
+            "Address of the value."
+        else name STACK_FUNC_PTR_REF string.= if
+            "Address of the value."
+        else name STACK_FUNC_BOOL_REF string.= if
+            "Address of the value."
+        else name STACK_FUNC_INT_DEREF string.= if
+            "Dereference as int."
+        else name STACK_FUNC_PTR_DEREF string.= if
+            "Dereference as ptr."
+        else name STACK_FUNC_BOOL_DEREF string.= if
+            "Dereference as bool."
+        else name STACK_FUNC_DUP string.= if
+            "Duplicate the top item."
+        else name STACK_FUNC_SWP string.= if
+            "Swap the top two items."
+        else name STACK_FUNC_ROT string.= if
+            "Rotate (a, b, c) to (b, c, a)."
+        else name STACK_FUNC_ROT4 string.= if
+            "Rotate (a, b, c, d) to (b, c, d, a)."
+        else name STACK_FUNC_POP string.= if
+            "Remove the top item."
+        else name STACK_FUNC_PLUS string.= if
+            "Add two integers."
+        else name STACK_FUNC_MINUS string.= if
+            "Subtract two integers."
+        else name STACK_FUNC_STAR string.= if
+            "Multiply two integers."
+        else name STACK_FUNC_DIV string.= if
+            "Signed integer division."
+        else name STACK_FUNC_MOD string.= if
+            "Signed integer remainder."
+        else name STACK_FUNC_OR string.= if
+            "Bitwise OR."
+        else name STACK_FUNC_AND string.= if
+            "Bitwise AND."
+        else name STACK_FUNC_XOR string.= if
+            "Bitwise XOR."
+        else name STACK_FUNC_SHL string.= if
+            "Shift left"
+        else name STACK_FUNC_SHR string.= if
+            "Shift right"
+        else name STACK_FUNC_GT string.= if
+            "Greater than."
+        else name STACK_FUNC_LT string.= if
+            "Less than."
+        else name STACK_FUNC_EQ string.= if
+            "Equal."
+        else name STACK_FUNC_ENV string.= if
+            "Pointer to the environment variable array."
+        else name STACK_FUNC_SYSCALL1 string.= if
+            "Linux syscall with one argument."
+        else name STACK_FUNC_SYSCALL3 string.= if
+            "Linux syscall with three arguments."
+        else name STACK_FUNC_PICK string.= if
+            "duplicate item n on top of the stack as a pointer"
+        else
+            ""
         fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi fi
     end
 end
-
 
 func stack_analysis.hover.data (stack_analysis, stack_ast_data) (bool, string, string, string) in -- an, d
     match an d in true d stack_ast_data.text "" an d stack_ast_data.name stack_analysis.doc pop end
@@ -1468,12 +1597,18 @@ func stack_analysis.hover.type (stack_analysis, string) (bool, string, string, s
             builtin if
                 symbol stack_context_symbol.* stack_context_symbol.kind STACK_CONTEXT_SYMBOL_DATA = if
                     true "data " name string.concat "Builtin data type." ""
-                else false "" "" "" fi
-            else an name stack_analysis.decl match d found in
-                found if d stack_decl.kind STACK_DECL_DATA = else false fi if
-                    an d stack_decl.decl stack_ast_data.* stack_analysis.hover.data
-                else false "" "" "" fi
-            end fi
+                else
+                    false "" "" ""
+                fi
+            else
+                an name stack_analysis.decl match d found in
+                    found if d stack_decl.kind STACK_DECL_DATA = else false fi if
+                        an d stack_decl.decl stack_ast_data.* stack_analysis.hover.data
+                    else
+                        false "" "" ""
+                    fi
+                end
+            fi
         end
     end
 end
@@ -1508,24 +1643,34 @@ func stack_analysis.hover.call (stack_analysis, string) (bool, string, string, s
                 true
                 h stack_helper.node stack_ast_node.value h stack_helper.args h stack_helper.rets stack_signature.text
                 h stack_helper.note ""
-            else an name stack_analysis.const match c is_const in is_const if
-                an c stack_analysis.hover.const
-            else name stack_special.is if
-                false "" "" ""
-            else an stack_analysis.ctx name stack_context.get_symbol match builtin symbol in
-                builtin if
-                    symbol stack_context_symbol.* match sym in
-                        sym stack_context_symbol.kind STACK_CONTEXT_SYMBOL_FUNC = if
-                            true sym stack_context_symbol.symbol stack_context_func.* stack_analysis.func.text
-                            name stack_builtin.doc match doc in
-                                doc string.len 0 > if "" doc else "Builtin function." "" fi
-                            end
-                        else false "" "" "" fi
-                    end
-                else an name stack_analysis.decl match d found in
-                    found if an d stack_analysis.hover.decl else false "" "" "" fi
-                end fi
-            end fi fi end fi
+            else
+                an name stack_analysis.const match c is_const in
+                    is_const if
+                        an c stack_analysis.hover.const
+                    else name stack_special.is if
+                        false "" "" ""
+                    else
+                        an stack_analysis.ctx name stack_context.get_symbol match builtin symbol in
+                            builtin if
+                                symbol stack_context_symbol.* match sym in
+                                    sym stack_context_symbol.kind STACK_CONTEXT_SYMBOL_FUNC = if
+                                        true sym stack_context_symbol.symbol stack_context_func.* stack_analysis.func.text
+                                        name stack_builtin.doc match doc in
+                                            doc string.len 0 > if "" doc else "Builtin function." "" fi
+                                        end
+                                    else
+                                        false "" "" ""
+                                    fi
+                                end
+                            else
+                                an name stack_analysis.decl match d found in
+                                    found if an d stack_analysis.hover.decl else false "" "" "" fi
+                                end
+                            fi
+                        end
+                    fi fi
+                end
+            fi
         end
     end
 end
@@ -1554,30 +1699,31 @@ func stack_analysis.hover (stack_analysis, int) (bool, int, int, string, string,
         an offset stack_analysis.find match r found in
             found not if
                 false "" "" ""
-            else r stack_ref.kind match kind in
-                kind STACK_REF_FUNC = if
-                    r stack_ref.decl stack_ast_func.* match f in
-                        true f stack_ast_func.text "" an f stack_ast_func.name stack_analysis.doc pop
-                    end
-                else kind STACK_REF_DATA = if
-                    an r stack_ref.decl stack_ast_data.* stack_analysis.hover.data
-                else kind STACK_REF_CONST = if
-                    an r stack_ref.decl stack_ast_const.* stack_analysis.hover.const
-                else kind STACK_REF_EXTERN = if
-                    an r stack_ref.decl stack_ast_extern.* stack_analysis.hover.extern
-                else kind STACK_REF_TYPE = if
-                    an r stack_ref.name stack_analysis.hover.type
-                else kind STACK_REF_CALL = if
-                    an r stack_ref.name stack_analysis.hover.call
-                else kind STACK_REF_BOUND = if
-                    an r stack_ref.name stack_analysis.helper swp pop an r stack_ref.name stack_analysis.const swp pop or
-                    if an r stack_ref.name stack_analysis.hover.call else an r stack_analysis.hover.bind fi
-                else kind STACK_REF_BINDING = if
-                    an r stack_analysis.hover.bind
-                else
-                    false "" "" ""
-                fi fi fi fi fi fi fi fi
-            end fi
+            else
+                r stack_ref.kind match kind in
+                    kind STACK_REF_FUNC = if
+                        r stack_ref.decl stack_ast_func.* match f in
+                            true f stack_ast_func.text "" an f stack_ast_func.name stack_analysis.doc pop
+                        end
+                    else kind STACK_REF_DATA = if
+                        an r stack_ref.decl stack_ast_data.* stack_analysis.hover.data
+                    else kind STACK_REF_CONST = if
+                        an r stack_ref.decl stack_ast_const.* stack_analysis.hover.const
+                    else kind STACK_REF_EXTERN = if
+                        an r stack_ref.decl stack_ast_extern.* stack_analysis.hover.extern
+                    else kind STACK_REF_TYPE = if
+                        an r stack_ref.name stack_analysis.hover.type
+                    else kind STACK_REF_CALL = if
+                        an r stack_ref.name stack_analysis.hover.call
+                    else kind STACK_REF_BOUND = if
+                        an r stack_ref.name stack_analysis.helper swp pop an r stack_ref.name stack_analysis.const swp pop or if an r stack_ref.name stack_analysis.hover.call else an r stack_analysis.hover.bind fi
+                    else kind STACK_REF_BINDING = if
+                        an r stack_analysis.hover.bind
+                    else
+                        false "" "" ""
+                    fi fi fi fi fi fi fi fi
+                end
+            fi
             match ok code note doc in ok r stack_ref.start 0 + r stack_ref.stop 0 + code note doc end
         end
     end
@@ -1598,7 +1744,9 @@ func stack_definition.node (stack_ast_node, string) (bool, ptr, int, int) in -- 
             lexer stack_lexer.buffer match text in
                 p 0 >= p n + text string.len <= and if
                     text string.str p ptr.+ name string.str n ptr.memcmp 0 =
-                else false fi
+                else
+                    false
+                fi
             end
             if true lexer stack_lexer.& p p n + else stack_definition.none fi
         end
@@ -1609,8 +1757,7 @@ end
 func stack_definition.helper (stack_helper) (bool, ptr, int, int) in -- h
     match h in
         h stack_helper.kind match kind in
-            h stack_helper.node kind STACK_HELPER_SIZEOF = kind STACK_HELPER_INIT = or
-            if h stack_helper.owner else h stack_helper.field fi
+            h stack_helper.node kind STACK_HELPER_SIZEOF = kind STACK_HELPER_INIT = or if h stack_helper.owner else h stack_helper.field fi
             stack_definition.node
         end
     end
@@ -1638,13 +1785,19 @@ func stack_analysis.definition.call (stack_analysis, string) (bool, ptr, int, in
         an name stack_analysis.helper match h is_helper in
             is_helper if
                 h stack_definition.helper
-            else an name stack_analysis.const match c is_const in is_const if
-                c stack_ast_const.name dup stack_ast_node.value stack_definition.node
-            else name stack_special.is an stack_analysis.ctx name stack_context.get_symbol pop or if
-                stack_definition.none
-            else an name stack_analysis.decl match d found in
-                found if d stack_definition.decl else stack_definition.none fi
-            end fi fi end fi
+            else
+                an name stack_analysis.const match c is_const in
+                    is_const if
+                        c stack_ast_const.name dup stack_ast_node.value stack_definition.node
+                    else name stack_special.is an stack_analysis.ctx name stack_context.get_symbol pop or if
+                        stack_definition.none
+                    else
+                        an name stack_analysis.decl match d found in
+                            found if d stack_definition.decl else stack_definition.none fi
+                        end
+                    fi fi
+                end
+            fi
         end
     end
 end
@@ -1654,10 +1807,12 @@ func stack_analysis.definition.type (stack_analysis, string) (bool, ptr, int, in
     match an name in
         an stack_analysis.ctx name stack_context.get_symbol pop if
             stack_definition.none
-        else an name stack_analysis.decl match d found in
-            found if d stack_decl.kind STACK_DECL_DATA = else false fi
-            if d stack_definition.decl else stack_definition.none fi
-        end fi
+        else
+            an name stack_analysis.decl match d found in
+                found if d stack_decl.kind STACK_DECL_DATA = else false fi
+                if d stack_definition.decl else stack_definition.none fi
+            end
+        fi
     end
 end
 
@@ -1671,26 +1826,27 @@ func stack_analysis.definition (stack_analysis, int) (bool, ptr, int, int) in --
         an offset stack_analysis.find match r found in
             found not if
                 stack_definition.none
-            else r stack_ref.kind r stack_ref.name match kind name in
-                kind STACK_REF_FUNC = kind STACK_REF_DATA = or kind STACK_REF_FIELD = or
-                kind STACK_REF_CONST = or kind STACK_REF_BINDING = or kind STACK_REF_EXTERN = or if
-                    true ptr.null r stack_ref.start 0 + r stack_ref.stop 0 +
-                else kind STACK_REF_TYPE = if
-                    an name stack_analysis.definition.type
-                else kind STACK_REF_CALL = if
-                    an name stack_analysis.definition.call
-                else kind STACK_REF_BOUND = if
-                    an name stack_analysis.helper swp pop an name stack_analysis.const swp pop or
-                    an stack_analysis.ctx name stack_context.get_symbol pop or
-                    if
+            else
+                r stack_ref.kind r stack_ref.name match kind name in
+                    kind STACK_REF_FUNC = kind STACK_REF_DATA = or kind STACK_REF_FIELD = or
+                    kind STACK_REF_CONST = or kind STACK_REF_BINDING = or kind STACK_REF_EXTERN = or if
+                        true ptr.null r stack_ref.start 0 + r stack_ref.stop 0 +
+                    else kind STACK_REF_TYPE = if
+                        an name stack_analysis.definition.type
+                    else kind STACK_REF_CALL = if
                         an name stack_analysis.definition.call
+                    else kind STACK_REF_BOUND = if
+                        an name stack_analysis.helper swp pop an name stack_analysis.const swp pop or
+                        an stack_analysis.ctx name stack_context.get_symbol pop or if
+                            an name stack_analysis.definition.call
+                        else
+                            true ptr.null r stack_ref.bind 0 + r stack_ref.bind name string.len +
+                        fi
                     else
-                        true ptr.null r stack_ref.bind 0 + r stack_ref.bind name string.len +
-                    fi
-                else
-                    stack_definition.none
-                fi fi fi fi
-            end fi
+                        stack_definition.none
+                    fi fi fi fi
+                end
+            fi
         end
     end
 end
@@ -1727,7 +1883,7 @@ end
 -- What can replace the name at the cursor.
 const STACK_COMPLETE_NONE 0
 const STACK_COMPLETE_VALUE 1 -- a name in a body
-const STACK_COMPLETE_TYPE 2  -- a type in a signature or a data field
+const STACK_COMPLETE_TYPE 2 -- a type in a signature or a data field
 
 -- Kinds of completion items, with the values of the LSP CompletionItemKind.
 const STACK_ITEM_FUNCTION 3
@@ -1748,11 +1904,11 @@ data stack_scan_name (int kind, string name, int pos)
 
 -- States of the scan.
 const STACK_SCAN_TOP 0
-const STACK_SCAN_NAME 1   -- after func, data, const or extern
-const STACK_SCAN_SIG 2    -- the signature of a func or an extern
-const STACK_SCAN_DATA 3   -- the fields of a data type
-const STACK_SCAN_BODY 4   -- the body of a func or a const
-const STACK_SCAN_BINDS 5  -- the bindings of a match, before in
+const STACK_SCAN_NAME 1 -- after func, data, const or extern
+const STACK_SCAN_SIG 2 -- the signature of a func or an extern
+const STACK_SCAN_DATA 3 -- the fields of a data type
+const STACK_SCAN_BODY 4 -- the body of a func or a const
+const STACK_SCAN_BINDS 5 -- the bindings of a match, before in
 const STACK_SCAN_IMPORT 6 -- after @import
 
 -- The scan reads the tokens of the lexer of the compiler and does not need a
@@ -1821,19 +1977,22 @@ func stack_scan.close (stack_scan, int) (int) in -- s, kind
             s stack_scan.blocks match blocks in
                 blocks array.count 0 = if
                     -1 false
-                else blocks array.last unwrap int.* 0 + match top in
-                    top STACK_TOKEN_MATCH = top STACK_TOKEN_FUNC = or match outer in
-                        top kind = kind STACK_TOKEN_END = outer and or if
-                            s stack_scan.pop top false
-                        else outer if
-                            -1 false
-                        else
-                            s stack_scan.pop -1 true
-                        fi fi
+                else
+                    blocks array.last unwrap int.* 0 + match top in
+                        top STACK_TOKEN_MATCH = top STACK_TOKEN_FUNC = or match outer in
+                            top kind = kind STACK_TOKEN_END = outer and or if
+                                s stack_scan.pop top false
+                            else outer if
+                                -1 false
+                            else
+                                s stack_scan.pop -1 true
+                            fi fi
+                        end
                     end
-                end fi
+                fi
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -1853,7 +2012,8 @@ func stack_scan.step (stack_scan, int, string, int) () in -- s, kind, value, pos
                     s stack_scan.decl 0 + match decl in
                         s stack_scan.names decl STACK_TOKEN_EXTERN = if STACK_TOKEN_FUNC else decl fi value pos
                         stack_scan_names.add
-                        s decl STACK_TOKEN_FUNC = decl STACK_TOKEN_EXTERN = or if STACK_SCAN_SIG
+                        s decl STACK_TOKEN_FUNC = decl STACK_TOKEN_EXTERN = or if
+                            STACK_SCAN_SIG
                         else decl STACK_TOKEN_DATA = if STACK_SCAN_DATA else STACK_SCAN_BODY fi fi
                         stack_scan.state.set
                     end
@@ -2000,7 +2160,9 @@ func stack_place.at (stack_place, stack_scan, int, int, int, int) (bool) in -- p
                 place STACK_COMPLETE_NONE stack_place.ctx.set
                 true
             fi fi
-        else true fi fi
+        else
+            true
+        fi fi
     end
 end
 
@@ -2023,7 +2185,8 @@ func stack_analysis.complete.scan (string, int) (stack_place, array) in -- text,
                                 kind STACK_TOKEN_EOF =
                             end
                         end
-                    pool pop
+                    pool
+                    pop
                 end
                 place s stack_scan.names
                 s stack_scan.blocks array.items ptr.free
@@ -2067,16 +2230,22 @@ func stack_names.take (stack_names, string, string) (bool) in -- set, prefix, la
                     table over array.get unwrap int.* 0 + match id in
                         id 0 >= if names id array.get unwrap string.* label string.= not else false fi
                     end
-                loop 1 + table array.count % pool
+                loop
+                    1 + table array.count %
+                pool
                 match slot in
                     table slot array.get unwrap int.* 0 < if
                         table slot names array.count int.& array.set unwrap
                         names label string.& array.append unwrap
                         true
-                    else false fi
+                    else
+                        false
+                    fi
                 end
             end
-        else false fi
+        else
+            false
+        fi
     end
 end
 
@@ -2095,18 +2264,23 @@ func stack_analysis.complete.bind (stack_analysis, int) (string) in -- an, pos
                             r stack_ref.kind STACK_REF_BINDING = r stack_ref.start pos = and
                             r stack_ref.decl ptr.null ptr.= not and if i else found fi
                         end
-                    else found fi
+                    else
+                        found
+                    fi
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             match found in
                 found 0 < if
                     ""
-                else refs found array.get unwrap stack_ref.* match r in
-                    an r stack_ref.decl stack_ast_func.* pos stack_analysis.bind.type match type ok in
-                        ok if type else "" fi
+                else
+                    refs found array.get unwrap stack_ref.* match r in
+                        an r stack_ref.decl stack_ast_func.* pos stack_analysis.bind.type match type ok in
+                            ok if type else "" fi
+                        end
                     end
-                end fi
+                fi
             end
         end
     end
@@ -2114,9 +2288,13 @@ end
 
 func stack_helper.item (stack_helper) (int) in -- h
     stack_helper.kind match kind in
-        kind STACK_HELPER_INIT = if STACK_ITEM_CONSTRUCTOR
-        else kind STACK_HELPER_GETTER = kind STACK_HELPER_SETTER = or if STACK_ITEM_FIELD
-        else STACK_ITEM_CONSTANT fi fi
+        kind STACK_HELPER_INIT = if
+            STACK_ITEM_CONSTRUCTOR
+        else kind STACK_HELPER_GETTER = kind STACK_HELPER_SETTER = or if
+            STACK_ITEM_FIELD
+        else
+            STACK_ITEM_CONSTANT
+        fi fi
     end
 end
 
@@ -2134,7 +2312,8 @@ func stack_analysis.complete.names (array, int, string, array, stack_names) () i
                 end
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -2157,7 +2336,8 @@ func stack_analysis.complete.values (stack_analysis, array, array, string, array
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
         end
         an stack_analysis.pre stack_preprocessor.user stack_ast.features match features in
             0 while dup features array.count < loop
@@ -2172,7 +2352,8 @@ func stack_analysis.complete.values (stack_analysis, array, array, string, array
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
         end
         -- The scan finds constants that the parser did not get to.
         names STACK_TOKEN_CONST prefix items set stack_analysis.complete.names
@@ -2196,7 +2377,8 @@ func stack_analysis.complete.values (stack_analysis, array, array, string, array
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
         end
         scope array.count while dup 0 > loop
             1 - match i in
@@ -2208,7 +2390,8 @@ func stack_analysis.complete.values (stack_analysis, array, array, string, array
                 end
                 i
             end
-        pool pop
+        pool
+        pop
         an stack_analysis.decls match decls in
             0 while dup decls array.count < loop
                 match i in
@@ -2231,7 +2414,8 @@ func stack_analysis.complete.values (stack_analysis, array, array, string, array
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
         end
         names STACK_TOKEN_FUNC prefix items set stack_analysis.complete.names
     end
@@ -2254,7 +2438,8 @@ func stack_analysis.complete.types (stack_analysis, array, string, array, stack_
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
         end
         an stack_analysis.decls match decls in
             0 while dup decls array.count < loop
@@ -2267,7 +2452,8 @@ func stack_analysis.complete.types (stack_analysis, array, string, array, stack_
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
         end
         0 while dup names array.count < loop
             match i in
@@ -2277,7 +2463,8 @@ func stack_analysis.complete.types (stack_analysis, array, string, array, stack_
                 end
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 

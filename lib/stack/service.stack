@@ -96,7 +96,8 @@ func stack_path.absolute (string, string) (string) in -- cwd, path
                         parts s i 1 +
                     fi
                 end
-            pool pop2
+            pool
+            pop2
             match parts in
                 parts array.count 0 = if "/" 0 1 string.substr else "" fi
                 0 while dup parts array.count < loop
@@ -108,7 +109,8 @@ func stack_path.absolute (string, string) (string) in -- cwd, path
                         end
                         i 1 +
                     end
-                pool pop
+                pool
+                pop
                 parts array.items ptr.free
                 parts array.& ptr.free
             end
@@ -128,8 +130,7 @@ func stack_uri.of_path (string) (string) in -- path
                 match i in
                     path i string.!! match c in
                         c BYTE_A >= c BYTE_Z <= and c BYTE_a >= c BYTE_z <= and or c BYTE_0 >= c BYTE_9 <= and or
-                        c BYTE_- = or c BYTE_. = or c BYTE__ = or c BYTE_~ = or c BYTE_/ = or
-                        if
+                        c BYTE_- = or c BYTE_. = or c BYTE__ = or c BYTE_~ = or c BYTE_/ = or if
                             buf c json.buf.byte
                         else
                             "0123456789ABCDEF" match hex in
@@ -141,7 +142,8 @@ func stack_uri.of_path (string) (string) in -- path
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             buf 0 json.buf.byte
             buf array.count 1 - buf array.items string.init
             buf array.& ptr.free
@@ -187,7 +189,8 @@ func stack_service.sources (lsp.server) (array) in
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             sources
         end
     end
@@ -203,7 +206,8 @@ func stack_service.reset (stack_service, lsp.server) () in
                     cache i array.get unwrap stack_cached.* stack_cached.an stack_analysis.free
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             cache array.items ptr.free
             stack_cached.sizeof array.init.with_sz match empty in
                 svc empty stack_service.cache.set empty array.& ptr.free
@@ -242,11 +246,11 @@ func stack_service.analysis (stack_service, lsp.server, lsp.document) (stack_ana
         svc stack_service.cache match cache in
             -1 0 while dup cache array.count < loop -- found, i
                 match found i in
-                    found 0 < cache i array.get unwrap stack_cached.* stack_cached.uri doc lsp.document.uri string.= and
-                    if i else found fi
+                    found 0 < cache i array.get unwrap stack_cached.* stack_cached.uri doc lsp.document.uri string.= and if i else found fi
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             match found in
                 found 0 >= if
                     cache found array.get unwrap stack_cached.* stack_cached.an
@@ -276,10 +280,12 @@ func stack_service.at (lsp.server, json_object) (lsp.document, int, bool) in -- 
                     doc 0 false
                 else open not if
                     msg json.null lsp.reply doc 0 false
-                else doc line character lsp.document.offset match offset ok' in
-                    ok' not if msg json.null lsp.reply fi
-                    doc offset ok'
-                end fi fi
+                else
+                    doc line character lsp.document.offset match offset ok' in
+                        ok' not if msg json.null lsp.reply fi
+                        doc offset ok'
+                    end
+                fi fi
             end
         end
     end
@@ -315,20 +321,27 @@ func stack_service.uri (stack_service, lsp.server, string) (string, bool) in -- 
                         match uri hit i in
                             hit if
                                 uri true
-                            else docs i array.get unwrap lsp.document.* lsp.document.uri match u in
-                                u stack_uri.path match p ok in
-                                    ok if
-                                        p stack_path.identity match id' ok' in ok' if id' id stack_file_id.= else false fi end
-                                        p string.str ptr.free
-                                    else false fi
+                            else
+                                docs i array.get unwrap lsp.document.* lsp.document.uri match u in
+                                    u stack_uri.path match p ok in
+                                        ok if
+                                            p stack_path.identity match id' ok' in ok' if id' id stack_file_id.= else false fi end
+                                            p string.str ptr.free
+                                        else
+                                            false
+                                        fi
+                                    end
+                                    if u true else uri false fi
                                 end
-                                if u true else uri false fi
-                            end fi
+                            fi
                             i 1 +
                         end
-                    pool pop
+                    pool
+                    pop
                 end
-            else "" false fi
+            else
+                "" false
+            fi
         end
         match uri hit in
             hit if
@@ -383,18 +396,23 @@ func stack_service.definition (stack_service, lsp.server, json_object) () in -- 
                 svc srv doc stack_service.analysis offset stack_analysis.definition match found lexer start stop in
                     found not if
                         msg json.null lsp.reply
-                    else lexer ptr.null ptr.= if
-                        true
                     else
-                        lexer stack_lexer.* stack_lexer.buffer string.str doc lsp.document.text string.str ptr.=
-                    fi if
-                        msg doc lsp.document.uri doc start stop lsp.document.range lsp.location lsp.reply
-                    else lexer stack_lexer.* match lx in
-                        svc srv lx stack_lexer.filename stack_service.uri match uri owned in
-                            msg uri lx stack_lexer.buffer start stop lsp.text.range lsp.location lsp.reply
-                            owned if uri string.str ptr.free fi
-                        end
-                    end fi fi
+                        lexer ptr.null ptr.= if
+                            true
+                        else
+                            lexer stack_lexer.* stack_lexer.buffer string.str doc lsp.document.text string.str ptr.=
+                        fi
+                        if
+                            msg doc lsp.document.uri doc start stop lsp.document.range lsp.location lsp.reply
+                        else
+                            lexer stack_lexer.* match lx in
+                                svc srv lx stack_lexer.filename stack_service.uri match uri owned in
+                                    msg uri lx stack_lexer.buffer start stop lsp.text.range lsp.location lsp.reply
+                                    owned if uri string.str ptr.free fi
+                                end
+                            end
+                        fi
+                    fi
                 end
             fi
         end
@@ -431,7 +449,8 @@ func stack_service.completion (stack_service, lsp.server, json_object) () in -- 
                                 list items i array.get unwrap stack_item.* range stack_item.json json_object.push
                                 i 1 +
                             end
-                        pool pop
+                        pool
+                        pop
                         json.map match result in
                             result "isIncomplete" false json.bool json_object.put
                             result "items" list json_object.put

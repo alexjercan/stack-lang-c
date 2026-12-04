@@ -13,10 +13,10 @@ data stack_format_token (int kind, int start, int stop, int gap, int breaks, int
 -- An else-if chain is `else COND if ... fi fi`, where COND is one line of
 -- ordinary tokens. Its else does not indent, COND and the if join the else,
 -- and the outer fi joins the inner fi.
-const STACK_FORMAT_ROLE_NONE       0
+const STACK_FORMAT_ROLE_NONE 0
 const STACK_FORMAT_ROLE_CHAIN_ELSE 1
 const STACK_FORMAT_ROLE_CHAIN_COND 2
-const STACK_FORMAT_ROLE_CHAIN_FI   3
+const STACK_FORMAT_ROLE_CHAIN_FI 3
 
 func stack_format.newlines (string, int, int) (int) in -- source, start, stop
     match source start stop in
@@ -25,7 +25,8 @@ func stack_format.newlines (string, int, int) (int) in -- source, start, stop
                 source i string.!! BYTE_\N = if n 1 + else n fi
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -49,7 +50,8 @@ func stack_format.tokens (string, array) (array) in -- source, spans
                         end
                     end
                 end
-            pool pop2
+            pool
+            pop2
             tokens
         end
     end
@@ -115,7 +117,8 @@ func stack_format.pair (array) () in -- tokens
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             open array.items ptr.free
             open array.& ptr.free
         end
@@ -134,7 +137,8 @@ func stack_format.compact (array, int) (bool) in -- tokens, opener
                     end
                     j 1 +
                 end
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -158,7 +162,8 @@ func stack_format.chain.cond (array, int, int) (bool) in -- tokens, else, if
                 end
                 j 1 +
             end
-        pool pop
+        pool
+        pop
         k e 1 + = tokens k stack_format.tokens.at stack_format_token.gap 1 <= or and
     end
 end
@@ -170,7 +175,9 @@ func stack_format.chain (array, int, int) (bool) in -- tokens, else, if
             tok stack_format_token.kind STACK_TOKEN_IF = if
                 tokens e k stack_format.chain.cond
                 tokens tok stack_format_token.close 1 + stack_format.tokens.at stack_format_token.kind STACK_TOKEN_FI = and
-            else false fi
+            else
+                false
+            fi
         end
     end
 end
@@ -184,7 +191,8 @@ func stack_format.chain.mark (array, int, int) () in -- tokens, else, if
         tokens e STACK_FORMAT_ROLE_CHAIN_ELSE stack_format.role.set
         e 1 + while dup k <= loop
             match j in tokens j STACK_FORMAT_ROLE_CHAIN_COND stack_format.role.set j 1 + end
-        pool pop
+        pool
+        pop
         tokens tokens k stack_format.tokens.at stack_format_token.close 1 +
         STACK_FORMAT_ROLE_CHAIN_FI stack_format.role.set
     end
@@ -202,7 +210,8 @@ func stack_format.roles (array) () in -- tokens
                 fi
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -216,7 +225,8 @@ func stack_format.data.multiline (array, int) (bool) in
                     j 1 + tok stack_format_token.kind STACK_TOKEN_RPAREN = not
                 end
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -241,7 +251,8 @@ func stack_format.indent (array, int) () in
         0 while dup depth < loop
             out "    " stack_format.append.string
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -288,7 +299,9 @@ func stack_format.data.break (array, int) (bool) in
                         next stack_format_token.kind STACK_TOKEN_COMMENT = and
                         next stack_format_token.gap 0 = and not
                     end
-                else false fi fi
+                else
+                    false
+                fi fi
             end
         end
     end
@@ -321,13 +334,11 @@ func stack_format.breaks (stack_format_layout, array, int, int) (int) in
                     kind STACK_TOKEN_LOOP = layout stack_format_layout.header STACK_TOKEN_WHILE = and not and
                     kind stack_format.top_level or
                     layout stack_format_layout.break_next or
-                    layout stack_format_layout.multiline_data if tokens i stack_format.data.break else false fi or
-                    if
+                    layout stack_format_layout.multiline_data if tokens i stack_format.data.break else false fi or if
                         gap 0 = if 1 else gap fi
                     else
                         layout stack_format_layout.header 0 = not
-                        kind STACK_TOKEN_IF = prev stack_format.expr and gap 1 <= and or
-                        if 0 else gap fi
+                        kind STACK_TOKEN_IF = prev stack_format.expr and gap 1 <= and or if 0 else gap fi
                     fi
                 fi fi fi
                 dup 2 > if pop 2 fi
@@ -376,7 +387,10 @@ func stack_format.after (stack_format_layout, array, int, int) () in
         kind STACK_TOKEN_STRING = if
             layout stack_format_layout.header STACK_TOKEN_IMPORT =
             layout stack_format_layout.header STACK_TOKEN_EXTERN = or
-        else false fi or if
+        else
+            false
+        fi
+        or if
             layout 0 stack_format_layout.header.set
         fi
 
@@ -441,7 +455,8 @@ func stack_format.render (string, array) (string) in
                         end
                     end
                 end
-            pool pop2
+            pool
+            pop2
             out array.count 0 > if out "\n" stack_format.append.string fi
             out array.count out array.items string.init
             out array.& ptr.free
@@ -531,11 +546,13 @@ func stack_format.write (int, string) (bool) in
         loop
             match pos _ok in
                 fd text string.str pos ptr.+ text string.len pos - sys.write match n in
-                    n EINTR = if pos true
+                    n EINTR = if
+                        pos true
                     else n 0 > if pos n + true else pos false fi fi
                 end
             end
-        pool swp pop
+        pool
+        swp pop
     end
 end
 
@@ -573,11 +590,14 @@ func stack_format.stage (string) (ptr, int) in
                                 fd
                             end
                         end
-                    else ptr.null -1 fi
+                    else
+                        ptr.null -1
+                    fi
                 end
                 tries 1 +
             end
-        pool pop
+        pool
+        pop
         prefix string.str ptr.free
     end
 end
@@ -601,16 +621,25 @@ func stack_format.stage.mode (int, ptr) (bool) in
         STAT_SIZE ptr.alloc match after in
             fd after sys.fstat 0 = if
                 before stack_format.owner after stack_format.owner match uid gid actual_uid actual_gid in
-                    uid actual_uid = gid actual_gid = and if true
-                    else fd uid gid sys.fchown 0 = fi
+                    uid actual_uid = gid actual_gid = and if
+                        true
+                    else
+                        fd uid gid sys.fchown 0 =
+                    fi
                 end
                 if
                     fd before stack_format.permissions sys.fchmod 0 = if
                         fd after sys.fstat 0 =
                         before stack_format.permissions after stack_format.permissions = and
-                    else false fi
-                else false fi
-            else false fi
+                    else
+                        false
+                    fi
+                else
+                    false
+                fi
+            else
+                false
+            fi
             after ptr.free
         end
     end
@@ -621,18 +650,25 @@ end
 func stack_format.unchanged (ptr, string, ptr) (bool) in -- path, original, original stat
     match p original before in
         p O_RDONLY O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC | 0 sys.open match fd in
-            fd 0 < if false else
+            fd 0 < if
+                false
+            else
                 STAT_SIZE ptr.alloc match after in
                     fd after sys.fstat 0 = if
                         before after stack_format.same if
                             fd original stack_format.content.same
-                        else false fi
-                    else false fi
-                    fd stdlib.fclose and
-                    if
+                        else
+                            false
+                        fi
+                    else
+                        false
+                    fi
+                    fd stdlib.fclose and if
                         p after sys.lstat 0 =
                         before after stack_format.same and
-                    else false fi
+                    else
+                        false
+                    fi
                     after ptr.free
                 end
             fi
@@ -645,11 +681,17 @@ end
 -- example a default ACL. Refuse them: they are not the metadata of the source.
 func stack_format.stage.fill (string, int, string, ptr) (bool) in -- path, fd, text, stat
     match path fd text before in
-        fd text stack_format.write not if path "cannot write staged output" stack_format.error
-        else fd before stack_format.stage.mode not if path "cannot copy the owner and mode to staged output" stack_format.error
-        else fd stack_format.xattr.none not if path "staged output has extended attributes" stack_format.error
-        else fd sys.fsync 0 = not if path "cannot write staged output" stack_format.error
-        else true fi fi fi fi
+        fd text stack_format.write not if
+            path "cannot write staged output" stack_format.error
+        else fd before stack_format.stage.mode not if
+            path "cannot copy the owner and mode to staged output" stack_format.error
+        else fd stack_format.xattr.none not if
+            path "staged output has extended attributes" stack_format.error
+        else fd sys.fsync 0 = not if
+            path "cannot write staged output" stack_format.error
+        else
+            true
+        fi fi fi fi
     end
 end
 
@@ -659,7 +701,8 @@ end
 func stack_format.replace (string, ptr, string, string, ptr) (bool) in -- path, cpath, original, text, stat
     match path p original text before in
         path stack_format.stage match staged fd in
-            fd 0 < if path "cannot create staged output" stack_format.error
+            fd 0 < if
+                path "cannot create staged output" stack_format.error
             else
                 path fd text before stack_format.stage.fill
                 fd stdlib.fclose match filled closed in
@@ -673,8 +716,12 @@ func stack_format.replace (string, ptr, string, string, ptr) (bool) in -- path, 
                         staged p sys.rename 0 = dup not if
                             path "cannot replace file" stack_format.error pop
                         fi
-                    else path "file changed before replacement" stack_format.error fi
-                else false fi
+                    else
+                        path "file changed before replacement" stack_format.error
+                    fi
+                else
+                    false
+                fi
                 dup not if
                     staged sys.unlink 0 = not if
                         path "cannot remove staged output" stack_format.error pop
@@ -694,7 +741,9 @@ func stack_format.replaceable (string, int, ptr) (bool) in -- path, fd, stat
             path "cannot format a file with multiple hard links" stack_format.error
         else fd stack_format.xattr.none not if
             path "cannot format a file with extended attributes" stack_format.error
-        else true fi fi
+        else
+            true
+        fi fi
     end
 end
 
@@ -719,7 +768,8 @@ func stack_format.file.read (string, ptr, bool, int, ptr) (bool) in -- path, cpa
             path "cannot read a non-regular file" stack_format.error
         else
             fd stack_format.read match source read_ok in
-                read_ok not if path "cannot read file" stack_format.error
+                read_ok not if
+                    path "cannot read file" stack_format.error
                 else
                     stack_lexer_span.sizeof array.init.with_sz match spans in
                         source path spans stack_format.valid if
@@ -727,17 +777,23 @@ func stack_format.file.read (string, ptr, bool, int, ptr) (bool) in -- path, cpa
                                 tokens stack_format.pair
                                 tokens stack_format.roles
                                 source tokens stack_format.render match text in
-                                    source text string.= if true
-                                    else check if path "not formatted" stack_format.error
+                                    source text string.= if
+                                        true
+                                    else check if
+                                        path "not formatted" stack_format.error
                                     else path fd before stack_format.replaceable if
                                         path p source text before stack_format.replace
-                                    else false fi fi fi
+                                    else
+                                        false
+                                    fi fi fi
                                     text string.str ptr.free
                                 end
                                 tokens array.items ptr.free
                                 tokens array.& ptr.free
                             end
-                        else false fi
+                        else
+                            false
+                        fi
                         spans array.items ptr.free
                         spans array.& ptr.free
                     end
@@ -761,8 +817,11 @@ func stack_format.file (string, bool) (bool) in -- path, check
             valid if
                 p O_RDONLY O_NONBLOCK | O_CLOEXEC | check if 0 else O_NOFOLLOW fi | 0 sys.open match fd in
                     fd 0 < if
-                        fd ELOOP = check not and if path "cannot format a symbolic link" stack_format.error
-                        else path "cannot open file for reading" stack_format.error fi
+                        fd ELOOP = check not and if
+                            path "cannot format a symbolic link" stack_format.error
+                        else
+                            path "cannot open file for reading" stack_format.error
+                        fi
                     else
                         STAT_SIZE ptr.alloc match before in
                             path p check fd before stack_format.file.read
@@ -773,7 +832,9 @@ func stack_format.file (string, bool) (bool) in -- path, check
                         fd stdlib.fclose pop
                     fi
                 end
-            else path "invalid file path" stack_format.error fi
+            else
+                path "invalid file path" stack_format.error
+            fi
             p ptr.free
         end
     end

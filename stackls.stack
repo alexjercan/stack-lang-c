@@ -23,14 +23,20 @@ func cli.parse (int, ptr) (int, string) in
     match argc argv in
         argc argc ptr.sizeof argv array.init match args in
             1 CLI_RUN "" while -- i, mode, bad
-                match i mode bad in i mode bad i argc < mode CLI_RUN = and end loop
+                match i mode bad in i mode bad i argc < mode CLI_RUN = and end
+            loop
                 match i _mode _bad in
                     args i array.get unwrap ptr.* string.init.cstr match arg in
                         i 1 +
-                        arg "-h" string.= arg "--help" string.= or if CLI_HELP ""
-                        else arg "-v" string.= arg "--version" string.= or if CLI_VERSION ""
-                        else arg "--stdio" string.= if CLI_RUN ""
-                        else CLI_ERROR arg fi fi fi
+                        arg "-h" string.= arg "--help" string.= or if
+                            CLI_HELP ""
+                        else arg "-v" string.= arg "--version" string.= or if
+                            CLI_VERSION ""
+                        else arg "--stdio" string.= if
+                            CLI_RUN ""
+                        else
+                            CLI_ERROR arg
+                        fi fi fi
                     end
                 end
             pool

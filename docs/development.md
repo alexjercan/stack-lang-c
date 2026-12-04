@@ -123,6 +123,10 @@ out/slc fmt main.stack other.stack
 out/slc fmt --check main.stack
 ```
 
+Run `./scripts/format.sh` to format the tracked compiler, LSP, libraries, and
+examples using `out/slc`. Run `./scripts/format.sh --check` to check without
+writing. Both skip test fixtures.
+
 `slc fmt` formats each file in place, in the order of the command line. With
 `--check` it writes no file and fails for a file that is not formatted. All
 arguments are parsed before a file is read. `fmt` does not read stdin, so `-`

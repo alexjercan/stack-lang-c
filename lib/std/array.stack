@@ -133,14 +133,16 @@ func array.delete (array, int) (bool) in -- a, i
         i xs array.count < if
             xs array.items i xs array.sz * ptr.+ -- ptr+i*sz
             xs array.items i 1 + xs array.sz * ptr.+ -- ptr+i*sz, ptr+(i+1)*sz
-            xs array.count i - 1 - xs array.sz *  -- ptr+i*sz, ptr+(i+1)*sz (L-i-1)*sz
+            xs array.count i - 1 - xs array.sz * -- ptr+i*sz, ptr+(i+1)*sz (L-i-1)*sz
             ptr.@ pop -- ()
 
             xs array.count 1 - -- L-1
             xs swp array.count.set -- ()
 
             true
-        else false fi
+        else
+            false
+        fi
     end
 end
 
@@ -178,10 +180,12 @@ end
 func array.sort<int> (array) () in
     match xs in
         0 while -- i
-            dup xs array.count < loop -- i
+            dup xs array.count <
+        loop -- i
 
             dup 1 + while -- i, j
-            dup xs array.count < loop -- i, j
+                dup xs array.count <
+            loop -- i, j
                 match i j in
                     xs i array.get unwrap int.* -- x
                     xs j array.get unwrap int.* -- y
@@ -206,7 +210,8 @@ func array.string.show (array) (string) in -- array<string>
                 items i array.get unwrap string.* string.concat
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -221,7 +226,9 @@ func array.string.= (array, array) (bool) in -- array<string>, array<string>
                 else
                     false
                 fi
-            loop 1 + pool -- i
+            loop
+                1 +
+            pool -- i
             xs array.count =
         else
             false

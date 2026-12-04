@@ -3,13 +3,13 @@
 -- JSON values, parser and serializer. See the JSON section in README.md for
 -- the ownership rules.
 
-const JSON_OBJECT_INVALID   0
-const JSON_OBJECT_STRING    1
-const JSON_OBJECT_NUMBER    2
-const JSON_OBJECT_BOOLEAN   3
-const JSON_OBJECT_NULL      4
-const JSON_OBJECT_ARRAY     5
-const JSON_OBJECT_MAP       6
+const JSON_OBJECT_INVALID 0
+const JSON_OBJECT_STRING 1
+const JSON_OBJECT_NUMBER 2
+const JSON_OBJECT_BOOLEAN 3
+const JSON_OBJECT_NULL 4
+const JSON_OBJECT_ARRAY 5
+const JSON_OBJECT_MAP 6
 
 const JSON_MAX_DEPTH 512
 const JSON_INT_MIN 1 63 <<
@@ -54,7 +54,8 @@ end
 func json.utf8.cont (string, int, int) (bool) in
     match s i k in
         true 0 while -- ok, j
-            match ok j in ok j ok j k < and end loop
+            match ok j in ok j ok j k < and end
+        loop
             match _ok j in
                 s i j + json.byte.at 192 & 128 = j 1 +
             end
@@ -68,19 +69,27 @@ end
 func json.utf8.len (string, int) (int) in
     match s i in
         s i json.byte.at match c in
-            c 194 >= c 223 <= and if 128 191 1
-            else c 224 = if 160 191 2
-            else c 225 >= c 236 <= and c 238 >= c 239 <= and or if 128 191 2
-            else c 237 = if 128 159 2
-            else c 240 = if 144 191 3
-            else c 241 >= c 243 <= and if 128 191 3
-            else c 244 = if 128 143 3
-            else 0 0 0 fi fi fi fi fi fi fi
+            c 194 >= c 223 <= and if
+                128 191 1
+            else c 224 = if
+                160 191 2
+            else c 225 >= c 236 <= and c 238 >= c 239 <= and or if
+                128 191 2
+            else c 237 = if
+                128 159 2
+            else c 240 = if
+                144 191 3
+            else c 241 >= c 243 <= and if
+                128 191 3
+            else c 244 = if
+                128 143 3
+            else
+                0 0 0
+            fi fi fi fi fi fi fi
         end
         match lo hi k in
             s i 1 + json.byte.at match c1 in c1 lo >= c1 hi <= and end
-            k 0 > and s i 2 + k 1 - json.utf8.cont and
-            if k 1 + else 0 fi
+            k 0 > and s i 2 + k 1 - json.utf8.cont and if k 1 + else 0 fi
         end
     end
 end
@@ -115,20 +124,25 @@ func json.int.read (string) (int, bool) in
         s string.len 0 > if s 0 string.!! BYTE_- = else false fi if 1 else 0 fi
         match first in
             first 0 + 0 first s string.len < while -- i, n, ok (n <= 0)
-                match i n ok in i n ok ok i s string.len < and end loop
+                match i n ok in i n ok ok i s string.len < and end
+            loop
                 match i n _ok in
                     s i string.!! match c in
                         c byte.isdigit if
                             c BYTE_0 - match d in
                                 n JSON_INT_MIN d + 10 / >= if i 1 + n 10 * d - true else i n false fi
                             end
-                        else i n false fi
+                        else
+                            i n false
+                        fi
                     end
                 end
             pool
             match _i n ok in
-                ok not if 0 false
-                else first 1 = if n true
+                ok not if
+                    0 false
+                else first 1 = if
+                    n true
                 else n JSON_INT_MIN = if 0 false else 0 n - true fi fi fi
             end
         end
@@ -239,7 +253,9 @@ func json_object.string (json_object) (string, bool) in
     match obj in
         obj json_object.kind JSON_OBJECT_STRING = if
             obj json_object.item json_string.* json_string.s true
-        else "" false fi
+        else
+            "" false
+        fi
     end
 end
 
@@ -250,7 +266,9 @@ func json_object.int (json_object) (int, bool) in
             obj json_object.item json_number.* match num in
                 num json_number.exact if num json_number.n true else 0 false fi
             end
-        else 0 false fi
+        else
+            0 false
+        fi
     end
 end
 
@@ -259,7 +277,9 @@ func json_object.number (json_object) (string, bool) in
     match obj in
         obj json_object.kind JSON_OBJECT_NUMBER = if
             obj json_object.item json_number.* json_number.text true
-        else "" false fi
+        else
+            "" false
+        fi
     end
 end
 
@@ -267,7 +287,9 @@ func json_object.bool (json_object) (bool, bool) in
     match obj in
         obj json_object.kind JSON_OBJECT_BOOLEAN = if
             obj json_object.item json_boolean.* json_boolean.b true
-        else false false fi
+        else
+            false false
+        fi
     end
 end
 
@@ -276,7 +298,9 @@ func json_object.array (json_object) (array, bool) in
     match obj in
         obj json_object.kind JSON_OBJECT_ARRAY = if
             obj json_object.item json_array.* json_array.a true
-        else json_object.sizeof array.init.with_sz false fi
+        else
+            json_object.sizeof array.init.with_sz false
+        fi
     end
 end
 
@@ -285,7 +309,9 @@ func json_object.entries (json_object) (array, bool) in
     match obj in
         obj json_object.kind JSON_OBJECT_MAP = if
             obj json_object.item json_map.* json_map.a true
-        else json_kv.sizeof array.init.with_sz false fi
+        else
+            json_kv.sizeof array.init.with_sz false
+        fi
     end
 end
 
@@ -299,7 +325,8 @@ func json_object.get (json_object, string) (json_object, bool) in
                 0 obj false while -- idx, value, found
                     match idx value found in
                         idx value found found not idx kvs array.count < and
-                    end loop
+                    end
+                loop
                     match idx _value _found in
                         kvs idx array.get unwrap json_kv.* match kv in
                             idx 1 + kv json_kv.value kv json_kv.key key string.=
@@ -329,7 +356,8 @@ func json.free.item (int, ptr) () in
                         end
                         i 1 +
                     end
-                pool pop
+                pool
+                pop
                 xs array.items ptr.free
             end
         else k JSON_OBJECT_MAP = if
@@ -342,7 +370,8 @@ func json.free.item (int, ptr) () in
                         end
                         j 1 +
                     end
-                pool pop
+                pool
+                pop
                 kvs array.items ptr.free
             end
         fi fi fi fi
@@ -378,7 +407,8 @@ func json.copy (json_object) (json_object) in
                                 dst xs i array.get unwrap json_object.* json.copy json_object.push
                                 i 1 +
                             end
-                        pool pop
+                        pool
+                        pop
                     end
                     dst
                 end
@@ -392,7 +422,8 @@ func json.copy (json_object) (json_object) in
                                 end
                                 j 1 +
                             end
-                        pool pop
+                        pool
+                        pop
                     end
                     dst
                 end
@@ -407,10 +438,15 @@ end
 
 func json.hex.digit (int) (int, bool) in
     match c in
-        c byte.isdigit if c BYTE_0 - true
-        else c 97 >= c 102 <= and if c 87 - true
-        else c 65 >= c 70 <= and if c 55 - true
-        else 0 false fi fi fi
+        c byte.isdigit if
+            c BYTE_0 - true
+        else c 97 >= c 102 <= and if
+            c 87 - true
+        else c 65 >= c 70 <= and if
+            c 55 - true
+        else
+            0 false
+        fi fi fi
     end
 end
 
@@ -418,7 +454,8 @@ end
 func json.hex4 (string, int) (int, bool) in
     match s i in
         0 true 0 while -- n, ok, k
-            match n ok k in n ok k ok k 4 < and end loop
+            match n ok k in n ok k ok k 4 < and end
+        loop
             match n _ok k in
                 s i k + json.byte.at json.hex.digit match d dok in n 16 * d + dok k 1 + end
             end
@@ -429,15 +466,25 @@ end
 
 func json.escape.simple (int) (int) in
     match e in
-        e BYTE_QUOTE = if BYTE_QUOTE
-        else e BYTE_\ = if BYTE_\
-        else e BYTE_/ = if BYTE_/
-        else e BYTE_b = if 8
-        else e BYTE_f = if 12
-        else e BYTE_n = if BYTE_\N
-        else e BYTE_r = if 13
-        else e BYTE_t = if BYTE_\T
-        else -1 fi fi fi fi fi fi fi fi
+        e BYTE_QUOTE = if
+            BYTE_QUOTE
+        else e BYTE_\ = if
+            BYTE_\
+        else e BYTE_/ = if
+            BYTE_/
+        else e BYTE_b = if
+            8
+        else e BYTE_f = if
+            12
+        else e BYTE_n = if
+            BYTE_\N
+        else e BYTE_r = if
+            13
+        else e BYTE_t = if
+            BYTE_\T
+        else
+            -1
+        fi fi fi fi fi fi fi fi
     end
 end
 
@@ -453,11 +500,15 @@ func json.escape.decode (string, int) (int, int, string) in
                     else hi 55296 >= hi 56320 < and if
                         s i 6 + json.byte.at BYTE_\ = s i 7 + json.byte.at 117 = and if
                             s i 8 + json.hex4
-                        else 0 false fi
+                        else
+                            0 false
+                        fi
                         match lo lok in
                             lok lo 56320 >= and lo 57344 < and if
                                 hi 55296 - 10 << lo 56320 - + 65536 + 12 ""
-                            else 0 0 "unpaired surrogate in string" fi
+                            else
+                                0 0 "unpaired surrogate in string"
+                            fi
                         end
                     else hi 56320 >= hi 57344 < and if
                         0 0 "unpaired surrogate in string"
@@ -481,14 +532,17 @@ func json.unescape (string, int, int) (string, string, int) in
     match s a b in
         b a - string.memory-needed ptr.alloc match out in
             a 0 "" while -- i, w, err
-                match i w err in i w err i b < err string.len 0 = and end loop
+                match i w err in i w err i b < err string.len 0 = and end
+            loop
                 match i w _err in
                     s i string.!! match c in
                         c BYTE_\ = if
                             s i json.escape.decode match cp n msg in
                                 msg string.len 0 = if
                                     i n + w out w ptr.+ cp json.utf8.put + ""
-                                else i w msg fi
+                                else
+                                    i w msg
+                                fi
                             end
                         else c 32 < if
                             i w "control character in string"
@@ -539,7 +593,8 @@ end
 func json_parser.ws (json_parser) () in
     match prs in
         while
-            prs json_parser.ch match c in c byte.isspace c 13 = or end loop
+            prs json_parser.ch match c in c byte.isspace c 13 = or end
+        loop
             prs 1 json_parser.advance
         pool
     end
@@ -551,7 +606,8 @@ func json_parser.fail (json_parser, int, string) () in
     match prs ps msg in
         prs json_parser.ok if
             1 1 0 while -- ln, cl, idx
-                dup ps < loop
+                dup ps <
+            loop
                 match ln cl idx in
                     prs json_parser.s idx string.!! BYTE_\N = if ln 1 + 1 else ln cl 1 + fi
                     idx 1 +
@@ -593,7 +649,9 @@ func json_parser.word (json_parser, string) (bool) in
     match prs w in
         prs json_parser.pos w string.len + prs json_parser.s string.len <= if
             prs json_parser.s string.str prs json_parser.pos ptr.+ w string.str w string.len ptr.memcmp 0 =
-        else false fi
+        else
+            false
+        fi
         dup if prs w string.len json_parser.advance fi
     end
 end
@@ -627,11 +685,17 @@ func json_parser.more (json_parser, int, string) (bool) in
         prs json_parser.ok if
             prs json_parser.ws
             prs json_parser.ch match c in
-                c BYTE_COMMA = if prs 1 json_parser.advance true
-                else c close = if prs 1 json_parser.advance false
-                else prs what json_parser.expected false fi fi
+                c BYTE_COMMA = if
+                    prs 1 json_parser.advance true
+                else c close = if
+                    prs 1 json_parser.advance false
+                else
+                    prs what json_parser.expected false
+                fi fi
             end
-        else false fi
+        else
+            false
+        fi
     end
 end
 
@@ -661,7 +725,8 @@ func json_parser.str (json_parser) (string, bool) in
     match prs in
         prs json_parser.s prs json_parser.pos 1 + match s a in
             a while -- i
-                dup s string.len < if s over string.!! BYTE_QUOTE = not else false fi loop
+                dup s string.len < if s over string.!! BYTE_QUOTE = not else false fi
+            loop
                 dup s swp string.!! BYTE_\ = if 2 else 1 fi +
             pool
             match b in
@@ -702,7 +767,9 @@ func json_parser.array (json_parser) (json_object) in
                 prs json_parser.leave
                 arr
             end
-        else json.invalid fi
+        else
+            json.invalid
+        fi
     end
 end
 
@@ -720,7 +787,9 @@ func json_parser.key (json_parser) (string, bool) in
                         prs "':'" json_parser.expected
                         key json.str.free "" false
                     fi
-                else key false fi
+                else
+                    key false
+                fi
             end
         else
             prs "string" json_parser.expected "" false
@@ -746,14 +815,18 @@ func json_parser.map (json_parser) (json_object) in
                                     fi
                                 end
                                 prs BYTE_} "',' or '}'" json_parser.more
-                            else false fi
+                            else
+                                false
+                            fi
                         end
                     pool
                 fi
                 prs json_parser.leave
                 obj
             end
-        else json.invalid fi
+        else
+            json.invalid
+        fi
     end
 end
 
@@ -761,14 +834,22 @@ func json_parser.value (json_parser) (json_object) in
     match prs in
         prs json_parser.ws
         prs json_parser.ch match c in
-            c BYTE_{ = if prs json_parser.map
-            else c BYTE_[ = if prs json_parser.array
-            else c BYTE_QUOTE = if prs json_parser.string
-            else c BYTE_- = c byte.isdigit or if prs json_parser.number
-            else prs "true" json_parser.word if true json.bool
-            else prs "false" json_parser.word if false json.bool
-            else prs "null" json_parser.word if json.null
-            else prs "value" json_parser.expected json.invalid
+            c BYTE_{ = if
+                prs json_parser.map
+            else c BYTE_[ = if
+                prs json_parser.array
+            else c BYTE_QUOTE = if
+                prs json_parser.string
+            else c BYTE_- = c byte.isdigit or if
+                prs json_parser.number
+            else prs "true" json_parser.word if
+                true json.bool
+            else prs "false" json_parser.word if
+                false json.bool
+            else prs "null" json_parser.word if
+                json.null
+            else
+                prs "value" json_parser.expected json.invalid
             fi fi fi fi fi fi fi
         end
     end
@@ -820,16 +901,25 @@ end
 -- Write the escape for byte c. False when c needs no escape.
 func json.buf.escape (array, int) (bool) in
     match buf c in
-        c BYTE_QUOTE = if buf "\\\"" json.buf.str true
-        else c BYTE_\ = if buf "\\\\" json.buf.str true
-        else c BYTE_\N = if buf "\\n" json.buf.str true
-        else c 13 = if buf "\\r" json.buf.str true
-        else c BYTE_\T = if buf "\\t" json.buf.str true
-        else c 8 = if buf "\\b" json.buf.str true
-        else c 12 = if buf "\\f" json.buf.str true
+        c BYTE_QUOTE = if
+            buf "\\\"" json.buf.str true
+        else c BYTE_\ = if
+            buf "\\\\" json.buf.str true
+        else c BYTE_\N = if
+            buf "\\n" json.buf.str true
+        else c 13 = if
+            buf "\\r" json.buf.str true
+        else c BYTE_\T = if
+            buf "\\t" json.buf.str true
+        else c 8 = if
+            buf "\\b" json.buf.str true
+        else c 12 = if
+            buf "\\f" json.buf.str true
         else c 32 < if
             buf "\\u00" json.buf.str buf c 4 >> json.buf.hex buf c 15 & json.buf.hex true
-        else false fi fi fi fi fi fi fi fi
+        else
+            false
+        fi fi fi fi fi fi fi fi
     end
 end
 
@@ -838,10 +928,12 @@ func json.dump.string (array, string) () in
     match buf s in
         buf BYTE_QUOTE json.buf.byte
         0 0 while -- start, i
-            dup s string.len < loop
+            dup s string.len <
+        loop
             match start i in
                 s i string.!! match c in
-                    c 128 >= if s i json.utf8.len
+                    c 128 >= if
+                        s i json.utf8.len
                     else c 32 >= c BYTE_QUOTE = not and c BYTE_\ = not and if 1 else 0 fi fi
                     match n in
                         n 0 > if
@@ -898,12 +990,18 @@ end
 func json.dump (array, json_object) () in
     match buf obj in
         obj json_object.kind obj json_object.item match k itm in
-            k JSON_OBJECT_STRING = if buf itm json_string.* json_string.s json.dump.string
-            else k JSON_OBJECT_NUMBER = if buf itm json_number.* json_number.text json.buf.str
-            else k JSON_OBJECT_BOOLEAN = if buf itm json_boolean.* json_boolean.b bool.show json.buf.str
-            else k JSON_OBJECT_ARRAY = if buf itm json_array.* json_array.a json.dump.array
-            else k JSON_OBJECT_MAP = if buf itm json_map.* json_map.a json.dump.map
-            else buf "null" json.buf.str
+            k JSON_OBJECT_STRING = if
+                buf itm json_string.* json_string.s json.dump.string
+            else k JSON_OBJECT_NUMBER = if
+                buf itm json_number.* json_number.text json.buf.str
+            else k JSON_OBJECT_BOOLEAN = if
+                buf itm json_boolean.* json_boolean.b bool.show json.buf.str
+            else k JSON_OBJECT_ARRAY = if
+                buf itm json_array.* json_array.a json.dump.array
+            else k JSON_OBJECT_MAP = if
+                buf itm json_map.* json_map.a json.dump.map
+            else
+                buf "null" json.buf.str
             fi fi fi fi fi
         end
     end

@@ -142,16 +142,23 @@ func lsp.check (json_object) (int, string) in
     match msg in
         msg "jsonrpc" json_object.get pop json_object.string match v ok in ok v "2.0" string.= and end not if
             LSP_INVALID_REQUEST "Invalid Request: jsonrpc must be \"2.0\""
-        else msg "method" json_object.get match m has in has m json_object.kind JSON_OBJECT_STRING = not and end if
-            LSP_INVALID_REQUEST "Invalid Request: method must be a string"
-        else msg "params" json_object.get match p has in
-            p json_object.kind match k in k JSON_OBJECT_MAP = k JSON_OBJECT_ARRAY = or k JSON_OBJECT_NULL = or end
-            has not or
-        end not if
-            LSP_INVALID_REQUEST "Invalid Request: params must be an object or an array"
-        else msg "method" lsp.has not if
-            LSP_INVALID_REQUEST "Invalid Request: missing method"
-        else 0 "" fi fi fi fi
+        else
+            msg "method" json_object.get match m has in has m json_object.kind JSON_OBJECT_STRING = not and end if
+                LSP_INVALID_REQUEST "Invalid Request: method must be a string"
+            else
+                msg "params" json_object.get match p has in
+                    p json_object.kind match k in k JSON_OBJECT_MAP = k JSON_OBJECT_ARRAY = or k JSON_OBJECT_NULL = or end
+                    has not or
+                end
+                not if
+                    LSP_INVALID_REQUEST "Invalid Request: params must be an object or an array"
+                else msg "method" lsp.has not if
+                    LSP_INVALID_REQUEST "Invalid Request: missing method"
+                else
+                    0 ""
+                fi fi
+            fi
+        fi
     end
 end
 
@@ -159,16 +166,27 @@ end
 func lsp.initialize.check (json_object) (string) in
     match msg in
         msg "params" json_object.get match p has in
-            has not p json_object.kind JSON_OBJECT_NULL = or if ""
-            else p json_object.kind JSON_OBJECT_MAP = not if "params must be an object"
-            else p "clientInfo" json_object.get match ci has_ci in
-                has_ci not if ""
-                else ci json_object.kind JSON_OBJECT_MAP = not if "clientInfo must be an object"
-                else ci "name" json_object.get pop json_object.string swp pop not if "clientInfo.name must be a string"
-                else ci "version" json_object.get match v has_v in has_v v json_object.kind JSON_OBJECT_STRING = not and end if
-                    "clientInfo.version must be a string"
-                else "" fi fi fi fi
-            end fi fi
+            has not p json_object.kind JSON_OBJECT_NULL = or if
+                ""
+            else p json_object.kind JSON_OBJECT_MAP = not if
+                "params must be an object"
+            else
+                p "clientInfo" json_object.get match ci has_ci in
+                    has_ci not if
+                        ""
+                    else ci json_object.kind JSON_OBJECT_MAP = not if
+                        "clientInfo must be an object"
+                    else ci "name" json_object.get pop json_object.string swp pop not if
+                        "clientInfo.name must be a string"
+                    else
+                        ci "version" json_object.get match v has_v in has_v v json_object.kind JSON_OBJECT_STRING = not and end if
+                            "clientInfo.version must be a string"
+                        else
+                            ""
+                        fi
+                    fi fi fi
+                end
+            fi fi
         end
     end
 end
@@ -181,7 +199,9 @@ func lsp.initialize.log (json_object) () in
                 "stackls: initialize from " lsp.err ci "name" json_object.get pop json_object.string pop lsp.err
                 ci "version" json_object.get if " " lsp.err json_object.string pop lsp.err else pop fi
                 "\n" lsp.err
-            else "initialize" lsp.log fi
+            else
+                "initialize" lsp.log
+            fi
         end
     end
 end
@@ -196,12 +216,17 @@ func lsp.initialize.markdown (json_object) (bool) in
         end
         match kinds in
             false false 0 while -- markdown, done, i
-                match md done i in md done i done not i kinds array.count < and end loop
+                match md done i in md done i done not i kinds array.count < and end
+            loop
                 match _md _done i in
                     kinds i array.get unwrap json_object.* json_object.string match kind ok in
-                        ok kind "markdown" string.= and if true true
-                        else ok kind "plaintext" string.= and if false true
-                        else false false fi fi
+                        ok kind "markdown" string.= and if
+                            true true
+                        else ok kind "plaintext" string.= and if
+                            false true
+                        else
+                            false false
+                        fi fi
                     end
                     i 1 +
                 end
@@ -239,7 +264,8 @@ func lsp.server.answers (lsp.server, string) (bool) in
                 match found i in
                     found methods i array.get unwrap string.* name string.= or i 1 +
                 end
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -303,7 +329,8 @@ func lsp.server.document.index (lsp.server, string) (int) in
                     found 0 < docs i array.get unwrap lsp.document.* lsp.document.uri uri string.= and if i else found fi
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -362,26 +389,28 @@ func lsp.server.did_open (lsp.server, json_object) () in
         match uri ok_uri language ok_language version ok_version text ok_text in
             ok_uri ok_language and ok_version and ok_text and not if
                 "ignored textDocument/didOpen with invalid params" lsp.log
-            else srv uri lsp.server.document.index match i in
-                i 0 >= if
-                    srv i version "textDocument/didOpen" lsp.server.document.newer if
-                        srv i version text lsp.server.document.update
-                    fi
-                else
-                    uri json.str.copy language json.str.copy text json.str.copy int.sizeof array.init.with_sz
-                    match u l t lines in
-                        u l version t lines lsp.document.init match doc in
-                            srv lsp.server.documents doc lsp.document.& array.append unwrap
-                            doc lsp.document.& ptr.free
+            else
+                srv uri lsp.server.document.index match i in
+                    i 0 >= if
+                        srv i version "textDocument/didOpen" lsp.server.document.newer if
+                            srv i version text lsp.server.document.update
+                        fi
+                    else
+                        uri json.str.copy language json.str.copy text json.str.copy int.sizeof array.init.with_sz
+                        match u l t lines in
+                            u l version t lines lsp.document.init match doc in
+                                srv lsp.server.documents doc lsp.document.& array.append unwrap
+                                doc lsp.document.& ptr.free
+                            end
+                            u string.& ptr.free
+                            l string.& ptr.free
+                            t string.& ptr.free
+                            lines array.& ptr.free
                         end
-                        u string.& ptr.free
-                        l string.& ptr.free
-                        t string.& ptr.free
-                        lines array.& ptr.free
-                    end
-                    srv lsp.server.changed
-                fi
-            end fi
+                        srv lsp.server.changed
+                    fi
+                end
+            fi
         end
     end
 end
@@ -390,14 +419,16 @@ end
 func lsp.changes.text (array) (string, bool) in
     match changes in
         "" changes array.count 0 > 0 while -- text, ok, i
-            match text ok i in text ok i ok i changes array.count < and end loop
+            match text ok i in text ok i ok i changes array.count < and end
+        loop
             match _text _ok i in
                 changes i array.get unwrap json_object.* match change in
                     change true "text" lsp.get.string change "range" lsp.has not and
                 end
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -412,15 +443,17 @@ func lsp.server.did_change (lsp.server, json_object) () in
         match uri ok_uri version ok_version text ok_text in
             ok_uri ok_version and ok_text and not if
                 "ignored textDocument/didChange with invalid params" lsp.log
-            else srv uri lsp.server.document.index match i in
-                i 0 >= if
-                    srv i version "textDocument/didChange" lsp.server.document.newer if
-                        srv i version text lsp.server.document.update
+            else
+                srv uri lsp.server.document.index match i in
+                    i 0 >= if
+                        srv i version "textDocument/didChange" lsp.server.document.newer if
+                            srv i version text lsp.server.document.update
+                        fi
+                    else
+                        "ignored textDocument/didChange for a document that is not open" lsp.log
                     fi
-                else
-                    "ignored textDocument/didChange for a document that is not open" lsp.log
-                fi
-            end fi
+                end
+            fi
         end
     end
 end
@@ -430,17 +463,19 @@ func lsp.server.did_close (lsp.server, json_object) () in
         msg true "params" lsp.get "textDocument" lsp.get "uri" lsp.get.string match uri ok in
             ok not if
                 "ignored textDocument/didClose with invalid params" lsp.log
-            else srv uri lsp.server.document.index match i in
-                i 0 >= if
-                    srv lsp.server.documents match docs in
-                        docs i array.get unwrap lsp.document.* lsp.document.free
-                        docs i array.delete unwrap
-                    end
-                    srv lsp.server.changed
-                else
-                    "ignored textDocument/didClose for a document that is not open" lsp.log
-                fi
-            end fi
+            else
+                srv uri lsp.server.document.index match i in
+                    i 0 >= if
+                        srv lsp.server.documents match docs in
+                            docs i array.get unwrap lsp.document.* lsp.document.free
+                            docs i array.delete unwrap
+                        end
+                        srv lsp.server.changed
+                    else
+                        "ignored textDocument/didClose for a document that is not open" lsp.log
+                    fi
+                end
+            fi
         end
     end
 end
@@ -452,9 +487,12 @@ func lsp.server.notify (lsp.server, string, json_object) (int, int) in -- srv, m
             LSP_STOP srv lsp.server.state LSP_SHUTDOWN = if 0 else 1 fi
         else
             srv lsp.server.state LSP_RUNNING = if
-                name "textDocument/didOpen" string.= if srv msg lsp.server.did_open
-                else name "textDocument/didChange" string.= if srv msg lsp.server.did_change
-                else name "textDocument/didClose" string.= if srv msg lsp.server.did_close
+                name "textDocument/didOpen" string.= if
+                    srv msg lsp.server.did_open
+                else name "textDocument/didChange" string.= if
+                    srv msg lsp.server.did_change
+                else name "textDocument/didClose" string.= if
+                    srv msg lsp.server.did_close
                 fi fi fi
             fi
             LSP_CONTINUE 0
@@ -469,21 +507,27 @@ func lsp.server.message (lsp.server, json_object) (int, int) in
         else msg "method" lsp.has not msg "result" lsp.has msg "error" lsp.has or and if
             -- A response. The server sends no requests, so it has no use for it.
             LSP_CONTINUE 0
-        else msg "id" json_object.get match id has_id in
-            has_id id lsp.id.valid not and if
-                json.null LSP_INVALID_REQUEST "Invalid Request: id must be a string or an integer" lsp.error LSP_CONTINUE 0
-            else msg lsp.check match code text in
-                code 0 = not if
-                    has_id if id json.copy else json.null fi code text lsp.error LSP_CONTINUE 0
+        else
+            msg "id" json_object.get match id has_id in
+                has_id id lsp.id.valid not and if
+                    json.null LSP_INVALID_REQUEST "Invalid Request: id must be a string or an integer" lsp.error LSP_CONTINUE 0
                 else
-                    msg lsp.message.method match name in
-                        has_id if
-                            srv id name msg lsp.server.request if LSP_REQUEST else LSP_CONTINUE fi 0
-                        else srv name msg lsp.server.notify fi
+                    msg lsp.check match code text in
+                        code 0 = not if
+                            has_id if id json.copy else json.null fi code text lsp.error LSP_CONTINUE 0
+                        else
+                            msg lsp.message.method match name in
+                                has_id if
+                                    srv id name msg lsp.server.request if LSP_REQUEST else LSP_CONTINUE fi 0
+                                else
+                                    srv name msg lsp.server.notify
+                                fi
+                            end
+                        fi
                     end
                 fi
-            end fi
-        end fi fi
+            end
+        fi fi
     end
 end
 
@@ -523,10 +567,15 @@ end
 func lsp.text.char (string, int) (int, int) in
     match text i in
         text i string.!! match c in
-            c 240 >= c 248 < and if 4 2
-            else c 224 >= c 240 < and if 3 1
-            else c 192 >= c 224 < and if 2 1
-            else 1 1 fi fi fi
+            c 240 >= c 248 < and if
+                4 2
+            else c 224 >= c 240 < and if
+                3 1
+            else c 192 >= c 224 < and if
+                2 1
+            else
+                1 1
+            fi fi fi
         end
         match n units in n i + text string.len min i - units end
     end
@@ -541,7 +590,9 @@ func lsp.text.newline.len (string, int) (int) in
     match text i in
         text i string.!! 13 = i 1 + text string.len < and if
             text i 1 + string.!! BYTE_\N = if 2 else 1 fi
-        else 1 fi
+        else
+            1
+        fi
     end
 end
 
@@ -556,9 +607,12 @@ func lsp.text.lines (string) (array) in
                         i text i lsp.text.newline.len + match next in
                             lines next int.& array.append unwrap next
                         end
-                    else i 1 + fi
+                    else
+                        i 1 +
+                    fi
                 end
-            pool pop
+            pool
+            pop
             lines
         end
     end
@@ -599,10 +653,15 @@ func lsp.document.offset (lsp.document, int, int) (int, bool) in -- doc, line, c
                             match i units in
                                 i stop < units character < and if
                                     text i lsp.text.char match n u in
-                                        units u + character > if i units false
-                                        else i n + units u + true fi
+                                        units u + character > if
+                                            i units false
+                                        else
+                                            i n + units u + true
+                                        fi
                                     end
-                                else i units false fi
+                                else
+                                    i units false
+                                fi
                             end
                         pool
                         pop true
@@ -617,8 +676,11 @@ end
 func lsp.document.position (lsp.document, int) (int, int) in -- doc, offset
     match doc offset in
         doc lsp.document.text doc lsp.document.lines.get match text lines in
-            0 while dup 1 + lines array.count < if lines over 1 + array.get unwrap int.* offset <= else false fi
-            loop 1 + pool
+            0 while
+                dup 1 + lines array.count < if lines over 1 + array.get unwrap int.* offset <= else false fi
+            loop
+                1 +
+            pool
             match line in
                 line
                 lines line array.get unwrap int.* 0 + 0 while dup2 pop offset < loop -- i, units
@@ -680,7 +742,8 @@ func lsp.markdown.fence (string) (string) in
                     run' longest > if run' else longest fi run' i 1 +
                 end
             end
-        pool pop2
+        pool
+        pop2
         1 + match n in
             1 array.init.with_sz match buf in
                 0 while dup n < loop buf 96 json.buf.byte 1 + pool pop

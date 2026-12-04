@@ -10,13 +10,13 @@
 const abort 1 sys.exit
 
 const here -- () (string)
-    __file__ ":" string.concat __line__ int.show string.concat ":" string.concat __col__ int.show string.concat ": " string.concat
+__file__ ":" string.concat __line__ int.show string.concat ":" string.concat __col__ int.show string.concat ": " string.concat
 
 const panic -- () ()
-    here "panic!\n" string.concat STDERR swp stdlib.fwrite pop abort
+here "panic!\n" string.concat STDERR swp stdlib.fwrite pop abort
 
 const unwrap -- (ok) ()
-    not if panic fi
+not if panic fi
 
 const todo -- () ()
-    here "todo!\n" string.concat STDERR swp stdlib.fwrite pop abort
+here "todo!\n" string.concat STDERR swp stdlib.fwrite pop abort

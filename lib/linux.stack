@@ -27,38 +27,38 @@ func sys.getrandom (ptr, int, int) (int) in 318 syscall3 end
 
 const O_RDONLY 0
 const O_WRONLY 1
-const O_RDWR   2
-const O_CREAT  64
-const O_EXCL   128
+const O_RDWR 2
+const O_CREAT 64
+const O_EXCL 128
 const O_NONBLOCK 2048
 const O_NOFOLLOW 131072
 const O_CLOEXEC 524288
 
-const O_0600   384
-const O_0644   420
-const O_0700   448
+const O_0600 384
+const O_0644 420
+const O_0700 448
 
 const X_OK 1
 
 const F_SETFD 2
 
 -- System calls return the negative error number.
-const EINTR  -4
+const EINTR -4
 const EEXIST -17
 const EINVAL -22
-const ELOOP  -40
+const ELOOP -40
 const EOPNOTSUPP -95
 
-const STAT_SIZE         144
-const STAT_DEV_OFF        0
-const STAT_INO_OFF        8
-const STAT_NLINK_OFF     16
-const STAT_MODE_OFF      24
-const STAT_UID_OFF       28
-const STAT_GID_OFF       32
-const STAT_SIZE_OFF      48
-const STAT_MTIME_OFF     88
+const STAT_SIZE 144
+const STAT_DEV_OFF 0
+const STAT_INO_OFF 8
+const STAT_NLINK_OFF 16
+const STAT_MODE_OFF 24
+const STAT_UID_OFF 28
+const STAT_GID_OFF 32
+const STAT_SIZE_OFF 48
+const STAT_MTIME_OFF 88
 const STAT_CTIME_NS_OFF 112
 
-const S_IFMT  61440
+const S_IFMT 61440
 const S_IFREG 32768

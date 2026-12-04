@@ -21,7 +21,7 @@ data stack_context_bind (int pos, string type)
 data stack_context (array symbols, bool ok, bool quiet, ptr binds)
 
 func stack_context.init.base () (stack_context) in
-    stack_context_symbol.sizeof array.init.with_sz  -- symbols
+    stack_context_symbol.sizeof array.init.with_sz -- symbols
 
     dup STACK_CONTEXT_SYMBOL_DATA STACK_DATA_PTR stack_context_data.init stack_context_data.& stack_context_symbol.init -- symbol
     stack_context_symbol.& array.append unwrap -- symbols
@@ -487,7 +487,9 @@ func stack_context.get_symbol (stack_context, string) (bool, ptr) in -- ctx, nam
             else
                 false
             fi
-        loop 1 + pool -- i
+        loop
+            1 +
+        pool -- i
 
         dup symbols array.count < if
             symbols swp array.get unwrap true swp
@@ -564,7 +566,8 @@ func stack_context.typecheck.data_def (stack_context, stack_ast) () in -- ctx, a
                 fi
             end
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -574,7 +577,8 @@ func stack_params.node_to_string (array) (array) in -- array<stack_ast_node>
             result over nodes swp array.get unwrap stack_ast_node.* stack_ast_node.value
             string.& array.append unwrap
             1 +
-        pool pop
+        pool
+        pop
         result
     end
 end
@@ -611,7 +615,8 @@ func stack_context.typecheck.func_def (stack_context, stack_ast) () in -- ctx, a
                 fi fi
             end
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -625,7 +630,9 @@ func string_tuple.get (array, string) (string, bool) in -- array<string_tuple>, 
             else
                 false
             fi
-        loop 1 + pool -- i
+        loop
+            1 +
+        pool -- i
 
         dup tuples array.count < if
             tuples swp array.get unwrap string_tuple.* string_tuple.v true
@@ -669,7 +676,8 @@ func stack_context.typecheck.expr.name.infer (stack_context, array, array, array
                     fi -- ok
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
         fi -- map, ok
     end
 end
@@ -690,7 +698,8 @@ func stack_context.typecheck.expr.name.stack_pop (array, int) () in -- stack, L
         0 while dup count < loop
             stack array.pop unwrap
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -701,7 +710,8 @@ func stack_context.typecheck.expr.name.stack_add (array, array, array) () in -- 
                 result map ret string_tuple.get not if pop ret fi string.& array.append unwrap
             end
             1 +
-        pool pop
+        pool
+        pop
         stack result array.extend unwrap
         result stack_context.array.free
     end
@@ -896,7 +906,8 @@ func stack_context.typecheck.match.init (stack_context, array, array) (bool) in 
                             p stack_context.bind_func.free
                         end
                         1 +
-                    pool pop
+                    pool
+                    pop
                 end
             fi
             ok
@@ -919,7 +930,8 @@ func stack_context.typecheck.match.capture (stack_context, array) () in -- ctx, 
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -934,7 +946,8 @@ func stack_context.typecheck.match.clear (stack_context, array) () in -- ctx, bi
                 symbols array.pop unwrap
                 stack_context.bind_func.free
                 1 +
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -943,15 +956,13 @@ func stack_context.typecheck.expr.match (stack_context, array, stack_ast_match) 
     match ctx stack node in
         node stack_ast_match.binds array.count stack array.count > if
             ctx node stack stack_context.typecheck.match.showf
-        else
-            ctx stack node stack_ast_match.binds stack_context.typecheck.match.init if
-                ctx stack_context.quiet ctx stack_context.ok and if
-                    ctx node stack_ast_match.binds stack_context.typecheck.match.capture
-                fi
-                ctx stack node stack_ast_match.exprs stack_context.typecheck.exprs
-                ctx node stack_ast_match.binds stack_context.typecheck.match.clear
+        else ctx stack node stack_ast_match.binds stack_context.typecheck.match.init if
+            ctx stack_context.quiet ctx stack_context.ok and if
+                ctx node stack_ast_match.binds stack_context.typecheck.match.capture
             fi
-        fi
+            ctx stack node stack_ast_match.exprs stack_context.typecheck.exprs
+            ctx node stack_ast_match.binds stack_context.typecheck.match.clear
+        fi fi
     end
 end
 
@@ -1073,10 +1084,10 @@ func stack_context.typecheck.exprs (stack_context, array, array) () in -- ctx, s
         0 while dup exprs array.count < loop
             ctx stack 2 pick int.* exprs swp array.get unwrap stack_ast_expr.* stack_context.typecheck.expr
             1 +
-        pool pop
+        pool
+        pop
     end
 end
-
 
 func stack_context.typecheck.rets.showf (stack_context, stack_ast_func, array, array) () in -- ctx, func, stack, stack'
     match ctx f stack stack' in
@@ -1157,7 +1168,8 @@ func stack_context.typecheck.func (stack_context, stack_ast) () in -- ctx, ast
                 fi fi
             end
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 

@@ -10,19 +10,19 @@ extern ray.EndDrawing () () "EndDrawing"
 extern ray.CloseWindow () () "CloseWindow"
 
 func main () (int) in
-   800 600 "Hello from Stack!" string.str ray.InitWindow
-   60 ray.SetTargetFPS
+    800 600 "Hello from Stack!" string.str ray.InitWindow
+    60 ray.SetTargetFPS
 
-   while ray.WindowShouldClose 255 & 0 = loop
-       ray.BeginDrawing
+    while ray.WindowShouldClose 255 & 0 = loop
+        ray.BeginDrawing
 
-       4294967295 ray.ClearBackground
-       "Hello from Stack!" string.str
-       240 280 30 4278190080 ray.DrawText
+        4294967295 ray.ClearBackground
+        "Hello from Stack!" string.str
+        240 280 30 4278190080 ray.DrawText
 
-       ray.EndDrawing
-   pool
+        ray.EndDrawing
+    pool
 
-   ray.CloseWindow
-   0
+    ray.CloseWindow
+    0
 end

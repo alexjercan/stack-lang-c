@@ -16,7 +16,8 @@ func cstr.from (string) (ptr, bool) in -- s
         end
         true 0 while dup s string.len < loop -- ok, i
             match ok i in ok s i string.!! BYTE_NULL = not and i 1 + end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -31,7 +32,8 @@ func cstr.array (array) (ptr, bool) in -- xs
                         ok p_ok and i 1 +
                     end
                 end
-            pool pop
+            pool
+            pop
             argv swp
         end
     end
@@ -42,7 +44,8 @@ func cstr.array.free (ptr) () in -- argv
     match argv in
         argv while dup ptr.* ptr.null ptr.= not loop
             dup ptr.* ptr.free ptr.sizeof ptr.+
-        pool pop
+        pool
+        pop
         argv ptr.free
     end
 end

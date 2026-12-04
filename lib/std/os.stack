@@ -14,7 +14,8 @@ func os.env.get (string) (string, bool) in -- name
         "" false os.env while -- result, found, ptr<c-str>
             match result found env in
                 result found env found not env int.* 0 = not and
-            end loop -- result, found, ptr<c-str>
+            end
+        loop -- result, found, ptr<c-str>
             match _result _found env in
                 env ptr.* string.init.cstr "=" string.split match key value in
                     value key name string.= env 8 ptr.+
@@ -39,8 +40,11 @@ func os.random.hex (int) (string, bool) in -- n
                             i 1 +
                         end
                     end
-                pool pop true
-            else "" false fi
+                pool
+                pop true
+            else
+                "" false
+            fi
             buf ptr.free
         end
     end
@@ -56,7 +60,8 @@ func os.tempdir.create (string) (string, bool) in -- prefix
         end
         match base in
             "" false 0 while -- path, ok, tries
-                match path ok tries in path ok tries ok not tries 16 < and end loop
+                match path ok tries in path ok tries ok not tries 16 < and end
+            loop
                 match _path _ok tries in
                     8 os.random.hex match hex hex_ok in
                         base "/" string.concat prefix string.concat hex string.concat
@@ -71,12 +76,15 @@ func os.tempdir.create (string) (string, bool) in -- prefix
                                         "" false 16
                                     fi fi
                                 end
-                            else "" false 16 fi
+                            else
+                                "" false 16
+                            fi
                             p ptr.free
                         end
                     end
                 end
-            pool pop
+            pool
+            pop
         end
     end
 end

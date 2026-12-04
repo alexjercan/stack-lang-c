@@ -315,7 +315,9 @@ func stack_parser.parse.expr (stack_parser) (stack_ast_expr, bool) in
                 parser stack_parser.parse.cond -- stack_ast_cond
                 STACK_AST_EXPR_COND swp stack_ast_cond.& stack_ast_expr.init -- expr
                 true
-            else 0 0 int.& stack_ast_expr.init false fi
+            else
+                0 0 int.& stack_ast_expr.init false
+            fi
             parser stack_parser.leave
         end
     else dup stack_parser.peek stack_token.kind STACK_TOKEN_MATCH = if
@@ -324,7 +326,9 @@ func stack_parser.parse.expr (stack_parser) (stack_ast_expr, bool) in
                 parser stack_parser.parse.match -- stack_ast_match
                 STACK_AST_EXPR_MATCH swp stack_ast_match.& stack_ast_expr.init -- expr
                 true
-            else 0 0 int.& stack_ast_expr.init false fi
+            else
+                0 0 int.& stack_ast_expr.init false
+            fi
             parser stack_parser.leave
         end
     else dup stack_parser.peek stack_token.kind STACK_TOKEN_WHILE = if
@@ -333,7 +337,9 @@ func stack_parser.parse.expr (stack_parser) (stack_ast_expr, bool) in
                 parser stack_parser.parse.while -- stack_ast_while
                 STACK_AST_EXPR_WHILE swp stack_ast_while.& stack_ast_expr.init -- expr
                 true
-            else 0 0 int.& stack_ast_expr.init false fi
+            else
+                0 0 int.& stack_ast_expr.init false
+            fi
             parser stack_parser.leave
         end
     else dup stack_parser.peek stack_token.kind STACK_TOKEN_ILLEGAL = if
@@ -550,6 +556,7 @@ func stack_string.interpret (string) (string) in -- string
                     result s i 1 string.substr string.concat i 1 +
                 fi
             end
-        pool pop
+        pool
+        pop
     end
 end

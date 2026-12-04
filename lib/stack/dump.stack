@@ -50,7 +50,8 @@ func stack_ast.dump.binds (array) () in -- array<node>
             " " string.stdout
             dup binds swp array.get unwrap stack_ast_node.* stack_ast_node.value string.stdout
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -99,7 +100,8 @@ func stack_ast.dump.exprs (int, array) () in -- indent, array<expr>
                 fi fi fi fi fi fi fi fi
             end
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -110,7 +112,8 @@ func stack_ast.dump.params (int, string, array) () in -- indent, label, array<no
             label over int.show string.concat string.stdout ": " string.stdout
             dup names swp array.get unwrap stack_ast_node.* stack_ast_node.value string.stdout "\n" string.stdout
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -123,7 +126,8 @@ func stack_ast.dump.fields (int, array) () in -- indent, array<stack_ast_data_fi
                 field stack_ast_data_field.type stack_ast_node.value string.stdout "\n" string.stdout
             end
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -188,6 +192,7 @@ func stack_ast.dump (stack_ast) () in
                 fi fi fi fi fi
             end
             1 +
-        pool pop
+        pool
+        pop
     end
 end

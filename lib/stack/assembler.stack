@@ -50,7 +50,9 @@ func stack_assembler.bind.index (stack_assembler, string) (int) in -- asm, name
             else
                 false
             fi
-        loop 1 + pool -- i
+        loop
+            1 +
+        pool -- i
 
         dup binds array.count >= if pop -1 fi
     end
@@ -74,7 +76,9 @@ func stack_assembler.func.name (stack_assembler, string) (string) in -- asm, nam
             else
                 false
             fi
-        loop 1 + pool -- i
+        loop
+            1 +
+        pool -- i
 
         dup names array.count >= if names name string.& array.append unwrap fi
         int.show "func." swp string.concat -- string
@@ -89,7 +93,9 @@ func stack_assembler.literal.name (stack_assembler, stack_literal) (string) in -
             else
                 false
             fi
-        loop 1 + pool -- i
+        loop
+            1 +
+        pool -- i
 
         dup literals array.count >= if literals literal stack_literal.& array.append unwrap fi
         int.show "literal." swp string.concat -- string
@@ -145,7 +151,8 @@ end
 func stack_assembler.comment.escape (string) (string) in -- s
     match s in
         "" 0 while -- result, i
-            dup s string.len < loop -- result, i
+            dup s string.len <
+        loop -- result, i
             match r i in
                 s i string.!! match b in
                     b BYTE_SPACE >= b BYTE_~ <= and if
@@ -244,7 +251,8 @@ func stack_assembler.emit.expr.match.binds (stack_assembler, array) () in -- asm
                 asm binds i array.get unwrap stack_ast_node.* stack_ast_node.value stack_assembler.bind.append
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -253,7 +261,8 @@ func stack_assembler.emit.expr.match.binds_pop (stack_assembler, array) () in --
         0 while dup binds array.count < loop
             asm stack_assembler.bind.pop
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -295,7 +304,7 @@ func stack_assembler.emit.expr.while (stack_assembler, stack_ast_while) () in --
 end
 
 func stack_assembler.emit.expr (stack_assembler, stack_ast_expr) () in -- asm, expr
-    dup stack_ast_expr.kind  -- asm, expr, kind
+    dup stack_ast_expr.kind -- asm, expr, kind
     dup STACK_AST_EXPR_NUMBER = if -- asm, expr, kind
         pop stack_ast_expr.expr stack_ast_node.* stack_assembler.emit.expr.number
     else dup STACK_AST_EXPR_BOOLEAN = if -- asm, expr, kind
@@ -322,7 +331,8 @@ func stack_assembler.emit.exprs (stack_assembler, array) () in -- asm, array<exp
         0 while dup exprs array.count < loop
             asm over exprs swp array.get unwrap stack_ast_expr.* stack_assembler.emit.expr
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -344,17 +354,17 @@ func stack_assembler.emit.func (stack_assembler, stack_ast_func) () in -- asm, f
     swp rot -- label, asm, func
 
     swp
-    dup rot4                    emit
-    dup "    push    rbp"       emit
-    dup "    mov     rbp, rsp"  emit
-    dup ""                      emit
+    dup rot4 emit
+    dup "    push    rbp" emit
+    dup "    mov     rbp, rsp" emit
+    dup "" emit
 
     dup2 swp stack_ast_func.exprs stack_assembler.emit.exprs
 
-    dup ""                      emit
-    dup "    pop     rbp"       emit
-    dup "    ret"               emit
-    dup ""                      emit
+    dup "" emit
+    dup "    pop     rbp" emit
+    dup "    ret" emit
+    dup "" emit
 
     pop2
 end
@@ -365,18 +375,18 @@ func stack_assembler.emit.data (stack_assembler, stack_ast_data) () in -- asm, d
     rot dup rot4' swp stack_assembler.func.name ":" string.concat rot' -- label, asm, data
 
     swp
-    dup rot4                            emit
-    dup "    push    rbp"               emit
-    dup "    mov     rbp, rsp"          emit
-    dup ""                              emit
-    dup "    ; ref data"                emit
-    dup "    call    stack_pop"         emit
-    dup "    mov     rdi, rax"          emit
-    dup "    call    stack_push_addr"   emit
-    dup ""                              emit
-    dup "    pop     rbp"               emit
-    dup "    ret"                       emit
-    dup ""                              emit
+    dup rot4 emit
+    dup "    push    rbp" emit
+    dup "    mov     rbp, rsp" emit
+    dup "" emit
+    dup "    ; ref data" emit
+    dup "    call    stack_pop" emit
+    dup "    mov     rdi, rax" emit
+    dup "    call    stack_push_addr" emit
+    dup "" emit
+    dup "    pop     rbp" emit
+    dup "    ret" emit
+    dup "" emit
 
     swp -- asm, data
 
@@ -385,18 +395,18 @@ func stack_assembler.emit.data (stack_assembler, stack_ast_data) () in -- asm, d
     rot dup rot4' swp stack_assembler.func.name ":" string.concat rot' -- label, asm, data
 
     swp
-    dup rot4                            emit
-    dup "    push    rbp"               emit
-    dup "    mov     rbp, rsp"          emit
-    dup ""                              emit
-    dup "    ; ref data"                emit
-    dup "    call    stack_pop_addr"    emit
-    dup "    mov     rdi, rax"          emit
-    dup "    call    stack_push"        emit
-    dup ""                              emit
-    dup "    pop     rbp"               emit
-    dup "    ret"                       emit
-    dup ""                              emit
+    dup rot4 emit
+    dup "    push    rbp" emit
+    dup "    mov     rbp, rsp" emit
+    dup "" emit
+    dup "    ; ref data" emit
+    dup "    call    stack_pop_addr" emit
+    dup "    mov     rdi, rax" emit
+    dup "    call    stack_push" emit
+    dup "" emit
+    dup "    pop     rbp" emit
+    dup "    ret" emit
+    dup "" emit
 
     swp -- asm, data
 
@@ -423,12 +433,13 @@ end
 func stack_assembler.emit.ast (stack_assembler, stack_ast) () in -- asm, prog
     stack_ast.features match asm features in
         asm "section '.text' executable" emit
-        asm ""                           emit
+        asm "" emit
 
         0 while dup features array.count < loop
             asm over features swp array.get unwrap stack_ast_feature.* stack_assembler.emit.feature
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 func stack_assembler.emit.literal.string.helper (string, string) (string) in -- str, value
@@ -443,7 +454,8 @@ func stack_assembler.emit.literal.string.helper (string, string) (string) in -- 
                     value i string.!! int.show string.concat
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             ",0" int.sizeof value string.len int.sizeof mod - string.repeat -- str, bytes, padding
             string.concat string.concat
         fi -- string
@@ -482,14 +494,15 @@ func stack_assembler.emit.literals (stack_assembler) () in -- asm
         0 while dup literals array.count < loop
             asm over literals swp array.get unwrap stack_literal.* 2 pick int.* stack_assembler.emit.literal
             1 +
-        pool pop
+        pool
+        pop
     end
 end
 
 func stack_assembler.emit (stack_assembler, stack_ast) () in -- asm, ast
     swp
     dup "format ELF64" emit
-    dup ""             emit
+    dup "" emit
 
     dup stack_assembler.emit.allocator
     dup stack_assembler.emit.entry
@@ -498,12 +511,11 @@ func stack_assembler.emit (stack_assembler, stack_ast) () in -- asm, ast
     swp dup stack_assembler.emit.keywords.float
     dup stack_assembler.emit.literals
 
-    dup ""                           emit
-    dup "section '.note.GNU-stack'"  emit
+    dup "" emit
+    dup "section '.note.GNU-stack'" emit
 
     pop2
 end
-
 
 func stack_assembler.emit.entry (stack_assembler) () in
     dup "section '.data' writeable" emit

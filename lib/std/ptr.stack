@@ -38,7 +38,8 @@ end
 
 func ptr.memcmp (ptr, ptr, int) (int) in -- s1, s2, n
     0 rot4' while -- acc, s1, s2, n
-        dup 0 > loop -- acc, s1, s2, n
+        dup 0 >
+    loop -- acc, s1, s2, n
         match _acc s1 s2 n in
             s1 byte.init s2 byte.init - -- b1-b2
             dup 0 = if
@@ -55,7 +56,8 @@ end
 
 func ptr.strlen (ptr) (int) in
     0 swp while -- n, ptr
-        dup byte.init BYTE_NULL = not loop -- n, ptr
+        dup byte.init BYTE_NULL = not
+    loop -- n, ptr
         1 ptr.+ swp 1 + swp
     pool -- n, ptr
     pop

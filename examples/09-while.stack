@@ -9,7 +9,8 @@ func say_N (string, int) () in
 
     0 match message N i in
         i while -- i
-            dup N < loop -- i
+            dup N <
+        loop -- i
 
             message string.stdout
             1 +
