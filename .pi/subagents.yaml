@@ -67,7 +67,7 @@ agents:
   review-sol:
     description: Use openai-codex sol to review the implementation of a feature request.
     harness: pi
-    model: openai-codex/gpt-6.1-sol
+    model: openai-codex/gpt-6.2-sol
     thinking: high
     tools:
       - read
@@ -124,7 +124,7 @@ agents:
   worker-sol:
     description: Use openai-codex sol to implement a feature request and verify the result.
     harness: pi
-    model: openai-codex/gpt-6.1-sol
+    model: openai-codex/gpt-6.2-sol
     thinking: high
     delegates:
       - scout-haiku
@@ -156,7 +156,7 @@ agents:
   basic-worker-sol:
     description: Use openai-codex sol to implement a small feature request and verify the result.
     harness: pi
-    model: openai-codex/gpt-6.1-sol
+    model: openai-codex/gpt-6.2-sol
     thinking: medium
     delegates:
       - scout-haiku
