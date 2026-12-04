@@ -322,6 +322,13 @@ func stack_preprocessor.run.import (stack_preprocessor, stack_ast) () in -- pre,
     end
 end
 
+-- Free the items and the block of xs. What the items point to stays.
+func stack_preprocessor.array.free (array) () in
+    match xs in xs array.items ptr.free xs array.& ptr.free end
+end
+
+-- The clones copy the blocks of the new nodes and expressions into the arrays
+-- and free the blocks.
 func stack_preprocessor.run.expand.clone.node (stack_ast_node, stack_ast_node) (stack_ast_node) in -- node, use
     match node use in
         use stack_ast_node.parser node stack_ast_node.value use stack_ast_node.pos stack_ast_node.init
@@ -333,7 +340,8 @@ func stack_preprocessor.run.expand.clone.binds (array, stack_ast_node) (array) i
         stack_ast_node.sizeof array.init.with_sz 0 while -- binds', i
             dup binds array.count < loop
             dup2 binds swp array.get unwrap stack_ast_node.* -- binds', i, binds', node
-            use stack_preprocessor.run.expand.clone.node stack_ast_node.& array.append unwrap -- binds', i
+            use stack_preprocessor.run.expand.clone.node stack_ast_node.& -- binds', i, binds', node'
+            dup rot' array.append unwrap ptr.free -- binds', i
             1 +
         pool pop
     end
@@ -375,7 +383,8 @@ func stack_preprocessor.run.expand.clone.exprs (array, stack_ast_node) (array) i
         stack_ast_expr.sizeof array.init.with_sz 0 while -- exprs', i
             dup exprs array.count < loop
             dup2 exprs swp array.get unwrap stack_ast_expr.* -- exprs', i, exprs', expr
-            use stack_preprocessor.run.expand.clone.expr stack_ast_expr.& array.append unwrap -- exprs', i
+            use stack_preprocessor.run.expand.clone.expr stack_ast_expr.& -- exprs', i, exprs', expr'
+            dup rot' array.append unwrap ptr.free -- exprs', i
             1 +
         pool pop
     end
@@ -389,13 +398,18 @@ func stack_preprocessor.run.expand.exprs (array, stack_ast_const) () in -- array
                 dup STACK_AST_EXPR_NAME = if
                     pop expr stack_ast_expr.expr stack_ast_node.* match use in
                         use stack_ast_node.value def stack_ast_const.name stack_ast_node.value string.= if
-                            def stack_ast_const.exprs use stack_preprocessor.run.expand.clone.exprs match cloned in
+                            def stack_ast_const.exprs array.count 0 = if
+                                -- An empty constant leaves a new expression at this index.
                                 exprs i array.delete unwrap
-                                exprs i cloned array.insert_many unwrap
-                            end
-
-                            -- An empty constant leaves a new expression at this index.
-                            def stack_ast_const.exprs array.count 0 = if i 1 - else i fi
+                                i 1 -
+                            else
+                                def stack_ast_const.exprs use stack_preprocessor.run.expand.clone.exprs match cloned in
+                                    exprs i array.delete unwrap
+                                    exprs i cloned array.insert_many unwrap
+                                    cloned stack_preprocessor.array.free
+                                end
+                                i
+                            fi
                         else
                             i
                         fi
@@ -452,30 +466,176 @@ func stack_preprocessor.run.expand.consts (stack_ast) () in -- ast
     end
 end
 
-func stack_preprocessor.run.expand.funcs' (stack_ast, stack_ast_const) () in -- ast, const
-    swp stack_ast.features match def features in
-        0 while dup features array.count < loop
-            dup features swp array.get unwrap stack_ast_feature.* match feat in
-                feat stack_ast_feature.kind STACK_AST_FEATURE_FUNC = if
-                    feat stack_ast_feature.feature stack_ast_func.* stack_ast_func.exprs
-                    def stack_preprocessor.run.expand.exprs
-                fi
+-- The constants of an ast by name. table is a hash table of the indexes in
+-- consts (array<ptr>, array<int>, -1 is empty). A name has only the index of
+-- its first constant, because the ordered expansion uses the first constant.
+data stack_const_index (array consts, array table)
+
+-- A hash of the length and the bytes of s. It reads 8 bytes at a time, then
+-- the last 8 bytes, or the bytes one at a time when s is shorter than 8.
+func stack_const_index.hash (string) (int) in -- s
+    match s in
+        s string.len s string.str match n p in
+            n 0 while dup 8 + n <= loop -- h, k
+                match h k in h 31 * p k ptr.+ int.* + k 8 + end
+            pool
+            match h k in
+                k n = if
+                    h
+                else n 8 >= if
+                    h 31 * p n 8 - ptr.+ int.* +
+                else
+                    h k while dup n < loop -- h', k'
+                        match h' k' in h' 31 * s k' string.!! + k' 1 + end
+                    pool pop
+                fi fi
             end
-            1 +
+        end
+    end
+end
+
+func stack_const_index.get (stack_const_index, int) (stack_ast_const) in -- index, k
+    swp stack_const_index.consts swp array.get unwrap ptr.* stack_ast_const.*
+end
+
+-- The slot of the first constant with the name, or the empty slot for it.
+func stack_const_index.slot (stack_const_index, string) (int) in -- index, name
+    match index name in
+        index stack_const_index.table match table in
+            table array.count match size in
+                name stack_const_index.hash size % dup 0 < if size + fi
+                while
+                    dup table swp array.get unwrap int.* match k in
+                        k 0 >= if
+                            index k stack_const_index.get stack_ast_const.name stack_ast_node.value name string.= not
+                        else
+                            false
+                        fi
+                    end
+                loop 1 + size % pool
+            end
+        end
+    end
+end
+
+-- The index in consts of the first constant with the name, or -1.
+func stack_const_index.find (stack_const_index, string) (int) in -- index, name
+    match index name in
+        index stack_const_index.table index name stack_const_index.slot array.get unwrap int.*
+    end
+end
+
+func stack_const_index.init.with_ast (stack_ast) (stack_const_index) in -- ast
+    stack_ast.features match features in
+        ptr.sizeof array.init.with_sz 0 while dup features array.count < loop -- consts, i
+            match consts i in
+                features i array.get unwrap stack_ast_feature.* match feat in
+                    feat stack_ast_feature.kind STACK_AST_FEATURE_CONST = if
+                        consts feat stack_ast_feature.feature ptr.& array.append unwrap
+                    fi
+                end
+                consts i 1 +
+            end
+        pool pop
+        -- The index copies the headers of consts and table, then they are freed.
+        -- Only the copies in the index are used after that.
+        int.sizeof array.init.with_sz match consts table in
+            0 while dup consts array.count 2 * 1 + < loop table -1 int.& array.append unwrap 1 + pool pop
+            consts table stack_const_index.init
+            consts array.& ptr.free table array.& ptr.free
+        end
+        match index in
+            index stack_const_index.consts array.count index stack_const_index.table match count table in
+                0 while dup count < loop
+                    match k in
+                        index index k stack_const_index.get stack_ast_const.name stack_ast_node.value
+                        stack_const_index.slot match slot in
+                            table slot array.get unwrap int.* 0 < if table slot k int.& array.set unwrap fi
+                        end
+                        k 1 +
+                    end
+                pool pop
+            end
+            index
+        end
+    end
+end
+
+-- The headers of consts and table are in the block of the index.
+func stack_const_index.free (stack_const_index) () in -- index
+    match index in
+        index stack_const_index.consts array.items ptr.free
+        index stack_const_index.table array.items ptr.free
+        index stack_const_index.& ptr.free
+    end
+end
+
+-- Expand the constants in exprs in one walk. The bodies of the constants are
+-- expanded and have no names of constants, so the walk skips what it inserts.
+func stack_preprocessor.run.expand.walk (array, stack_const_index) () in -- array<expr>, index
+    match exprs index in
+        0 while dup exprs array.count < loop
+            dup exprs swp array.get unwrap stack_ast_expr.* match i expr in
+                expr stack_ast_expr.kind
+                dup STACK_AST_EXPR_NAME = if
+                    pop expr stack_ast_expr.expr stack_ast_node.* match use in
+                        index use stack_ast_node.value stack_const_index.find match k in
+                            k 0 < if
+                                i 1 +
+                            else
+                                index k stack_const_index.get stack_ast_const.exprs match body in
+                                    exprs i array.delete unwrap
+                                    body array.count 0 > if
+                                        body use stack_preprocessor.run.expand.clone.exprs match cloned in
+                                            exprs i cloned array.insert_many unwrap
+                                            cloned stack_preprocessor.array.free
+                                        end
+                                    fi
+                                    i body array.count +
+                                end
+                            fi
+                        end
+                    end
+                else dup STACK_AST_EXPR_COND = if
+                    pop expr stack_ast_expr.expr stack_ast_cond.* match cond in
+                        cond stack_ast_cond.if_ index stack_preprocessor.run.expand.walk
+                        cond stack_ast_cond.else_ index stack_preprocessor.run.expand.walk
+                    end
+                    i 1 +
+                else dup STACK_AST_EXPR_MATCH = if
+                    pop expr stack_ast_expr.expr stack_ast_match.* stack_ast_match.exprs
+                    index stack_preprocessor.run.expand.walk
+                    i 1 +
+                else dup STACK_AST_EXPR_WHILE = if
+                    pop expr stack_ast_expr.expr stack_ast_while.* match while' in
+                        while' stack_ast_while.while_ index stack_preprocessor.run.expand.walk
+                        while' stack_ast_while.exprs index stack_preprocessor.run.expand.walk
+                    end
+                    i 1 +
+                else
+                    pop i 1 +
+                fi fi fi fi
+            end
         pool pop
     end
 end
 
+-- Expand the constants in the bodies of the funcs. Call it after
+-- stack_preprocessor.run.expand.consts, so that one walk of a body is enough.
 func stack_preprocessor.run.expand.funcs (stack_ast) () in -- ast
     match ast in
-        0 while dup ast stack_ast.features array.count < loop
-            dup ast stack_ast.features swp array.get unwrap stack_ast_feature.* match feat in
-                feat stack_ast_feature.kind STACK_AST_FEATURE_CONST = if
-                    ast feat stack_ast_feature.feature stack_ast_const.* stack_preprocessor.run.expand.funcs'
-                fi
-            end
-            1 +
-        pool pop
+        ast stack_const_index.init.with_ast match index in
+            0 while dup ast stack_ast.features array.count < loop
+                dup ast stack_ast.features swp array.get unwrap stack_ast_feature.* match feat in
+                    feat stack_ast_feature.kind STACK_AST_FEATURE_FUNC = if
+                        feat stack_ast_feature.feature stack_ast_func.* stack_ast_func.exprs index
+                        stack_preprocessor.run.expand.walk
+                    fi
+                end
+                1 +
+            pool pop
+            index stack_const_index.free
+        end
     end
 end
 

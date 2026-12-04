@@ -1,0 +1,8 @@
+-- Two data types have one name. A use gets the helper of the first data type,
+-- as in the ordered expansion. The type checker reports the second data type.
+data e ()
+data e (int a)
+
+func main () (int) in
+    e.sizeof true if e.sizeof else e.a.offset fi +
+end
