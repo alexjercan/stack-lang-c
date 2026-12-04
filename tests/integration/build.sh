@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The build driver and the output modes of slc.
+# The build driver, the output modes and `slc run`.
 # Usage: build.sh <absolute-compiler-path>
 # Needs fasm, cc, ar and a C compiler (CC, default cc) in PATH.
 
@@ -55,13 +55,19 @@ check "stdin" 0 "$empty" "$empty" build -o stdin < hello.stack
 check "stdin run" 0 "$tmp/expect-hello" "$empty" run stdin
 check "replace output" 0 "$empty" "$empty" build hello.stack -o hello
 check "-l is the lexer" 0 "$empty" "$empty" cmp <("$slc" --lexer hello.stack) <("$slc" -l hello.stack)
-expect 'I/O error: cannot open source file "--build"'
-check "no --build flag" 1 "$empty" "$tmp/expect" build --build
+# `slc build ...` is the same as `slc ...`.
+check "build command" 0 "$empty" "$empty" build build hello.stack -o hello-cmd
+check "build command run" 0 "$tmp/expect-hello" "$empty" run hello-cmd
+check "build command stdin" 0 "$empty" "$empty" build build -o stdin-cmd < hello.stack
+check "build command stdin run" 0 "$tmp/expect-hello" "$empty" run stdin-cmd
+check "build command typecheck" 0 "$empty" "$empty" build build -t hello.stack
+check "build command lexer" 0 "$empty" "$empty" cmp <("$slc" --lexer hello.stack) <("$slc" build -l hello.stack)
 
 # Assembly to stdout or to a file. It needs no tools.
 mkdir "$tmp/none" || exit 1
 "$slc" -a hello.stack > "$tmp/hello.asm" || exit 1
 check "assembly stdout" 0 "$tmp/hello.asm" "$empty" with_path "$tmp/none" build --assembler hello.stack
+check "assembly build command" 0 "$tmp/hello.asm" "$empty" with_path "$tmp/none" build build hello.stack -a
 check "assembly file" 0 "$empty" "$empty" with_path "$tmp/none" build -a hello.stack -o 'h e.asm'
 check "assembly file content" 0 "$empty" "$empty" cmp "$tmp/hello.asm" 'h e.asm'
 cat "$tmp/hello.asm" "$tmp/hello.asm" > long.asm || exit 1
@@ -80,13 +86,15 @@ check "metacharacters" 0 "$empty" "$empty" build "$src" -o "$out"
 check "metacharacters run" 0 "$tmp/expect-hello" "$empty" run "$out"
 check "metacharacters no shell" 0 "$empty" "$empty" absent pwned
 
-# C objects and libraries.
+# C libraries. Objects go into archives: slc gives cc only -lNAME and -LDIR.
 "$cc" -c -O2 -fno-stack-protector add.c -o 'add obj.o' || exit 1
 "$cc" -c -O2 -fno-stack-protector twice.c -o twice.o || exit 1
-mkdir 'lib dir' && ar rcs 'lib dir/libtwice.a' twice.o || exit 1
-check "link" 0 "$empty" "$empty" build ffi.stack -o ffi '-Llib dir' -ltwice -- 'add obj.o' -Wl,-z,noexecstack
+mkdir 'lib dir' && ar rcs 'lib dir/libtwice.a' twice.o && ar rcs 'lib dir/libadd.a' 'add obj.o' || exit 1
+check "link" 0 "$empty" "$empty" build ffi.stack -o ffi '-Llib dir' -ltwice -ladd
 check "link run" 42 "$empty" "$empty" run ffi
-check "missing object" 1 "$empty" "$empty" quiet build ffi.stack -o ffi2
+check "link build command" 0 "$empty" "$empty" build build ffi.stack -o ffi-cmd '-Llib dir' -ltwice -ladd
+check "link build command run" 42 "$empty" "$empty" run ffi-cmd
+check "missing library" 1 "$empty" "$empty" quiet build ffi.stack -o ffi2
 
 # The exact arguments of the tools, and private temporary files.
 fake=$tmp/fake
@@ -94,13 +102,24 @@ tool "$fake" fasm "printf '%s\n' \"\$@\" > '$tmp/fasm.args'; exec '$real_fasm' \
 tool "$fake" cc "printf '%s\n' \"\$@\" > '$tmp/cc.args'
 d=\${3%/main.o}; stat -c '%a %F' \"\$d\" \"\$d/main.asm\" \"\$d/main.o\" >> '$tmp/cc.args'"
 args() { sed "s|^$temp/slc-[0-9a-f]\{16\}/|TMP/|" "$tmp/$1.args"; }
-check "fake tools" 0 "$empty" "$empty" with_path "$fake:$PATH" build ffi.stack -o 'x y' -lfoo -L/a -lbar -- 'a b.o' '-Wl,--defsym,$x=1' ';' '*' ''
+links=(-lfoo -L/a -lbar '-L/b c' '-l;$x *' -L.)
+check "fake tools" 0 "$empty" "$empty" with_path "$fake:$PATH" build -lfoo ffi.stack -L/a -o 'x y' "${links[@]:2}"
 expect TMP/main.asm TMP/main.o
 check "fasm arguments" 0 "$tmp/expect" "$empty" args fasm
-expect -nostartfiles -no-pie TMP/main.o -lfoo -L/a -lbar 'a b.o' '-Wl,--defsym,$x=1' ';' '*' '' -o 'x y' \
+expect -nostartfiles -no-pie TMP/main.o "${links[@]}" -o './x y' \
     '700 directory' '600 regular file' '644 regular file'
 check "cc arguments" 0 "$tmp/expect" "$empty" args cc
+check "fake tools build command" 0 "$empty" "$empty" with_path "$fake:$PATH" build build ffi.stack -o 'x y' "${links[@]}"
+check "cc arguments build command" 0 "$tmp/expect" "$empty" args cc
 check "fake output" 0 "$empty" "$empty" absent 'x y'
+
+# cc reads an argument `@FILE` as a response file. A relative output gets "./".
+printf 'broken --no-such-cc-option\n' > foo || exit 1
+check "response file output" 0 "$empty" "$empty" build hello.stack -o @foo
+check "response file output run" 0 "$tmp/expect-hello" "$empty" run @foo
+check "response file fake tools" 0 "$empty" "$empty" with_path "$fake:$PATH" build hello.stack -o @foo
+expect -nostartfiles -no-pie TMP/main.o -o ./@foo '700 directory' '600 regular file' '644 regular file'
+check "response file cc arguments" 0 "$tmp/expect" "$empty" args cc
 
 # Tool failures stop the build and give the status.
 tool "$tmp/fasm3" fasm 'echo fasm says >&2; exit 3'
@@ -130,8 +149,8 @@ touch=$(command -v touch) || exit 1
 tool rel fasm "'$touch' '$tmp/rel-ran'; exec '$real_fasm' \"\$@\""
 check "relative PATH entry" 0 "$empty" "$empty" with_path "rel:$PATH" build hello.stack -o rel-out
 check "relative PATH entry run" 0 "$empty" "$empty" test -e "$tmp/rel-ran"
-# This cc makes the file $tmp/dot-OUTPUT.
-tool . cc "'$touch' '$tmp/dot-'\"\${@: -1}\""
+# This cc makes the file $tmp/dot-OUTPUT, without the "./" of the output.
+tool . cc "o=\${@: -1}; '$touch' '$tmp/dot-'\"\${o#./}\""
 check "leading empty PATH entry" 0 "$empty" "$empty" with_path ":$tmp/only-fasm" build hello.stack -o lead
 check "leading empty PATH entry run" 0 "$empty" "$empty" test -e "$tmp/dot-lead"
 check "trailing empty PATH entry" 0 "$empty" "$empty" with_path "$tmp/only-fasm:" build hello.stack -o trail
@@ -149,6 +168,7 @@ closed_stderr() { build hello.stack -o closed 2>&-; }
 check "redirect failure" 127 "$empty" "$empty" closed_stderr
 check "redirect failure no output" 0 "$empty" "$empty" absent closed
 expect 'Build error: cannot create a temporary directory'
+cp "$tmp/expect" "$tmp/expect-tmpdir" || exit 1
 check "missing TMPDIR" 1 "$empty" "$tmp/expect" env TMPDIR="$tmp/missing" "$slc" hello.stack
 
 # Invalid command lines. They do not run tools or write files.
@@ -157,17 +177,76 @@ cli '`-o` needs a file name' hello.stack -o
 cli '`-o` needs a file name' hello.stack -o ''
 cli '`-o` is given more than once' -o a -o b hello.stack
 cli '`-L` needs a directory: use -LDIR' -L lib hello.stack
+cli '`-L` needs a directory: use -LDIR' build -L lib hello.stack
 cli '`-o` cannot be used with `-t, --typecheck`' -t hello.stack -o x
 cli '`-o` cannot be used with `-l, --lexer`' -l -o x hello.stack
 cli '`-o` cannot be used with `-P, --preprocessor`' -P -a hello.stack -o x
-cli '`-lNAME`, `-LDIR` and `--` cannot be used with `-a, --assembler`' -a -lm hello.stack
-cli '`-lNAME`, `-LDIR` and `--` cannot be used with `-a, --assembler`' -L. -a hello.stack -o x
-cli '`-lNAME`, `-LDIR` and `--` cannot be used with `-a, --assembler`' -a hello.stack --
-cli '`-lNAME`, `-LDIR` and `--` cannot be used with `-p, --parser`' -p hello.stack -- x.o
+cli '`-lNAME` and `-LDIR` cannot be used with `-a, --assembler`' -a -lm hello.stack
+cli '`-lNAME` and `-LDIR` cannot be used with `-a, --assembler`' -L. -a hello.stack -o x
+cli '`-lNAME` and `-LDIR` cannot be used with `-p, --parser`' build -p hello.stack -lm
+# Unknown flags are errors. There is no passthrough to cc.
+for flag in -- --build -static -Wl,-z,now -x -; do
+    cli "\`slc build\` does not support \`$flag\`" hello.stack -o x "$flag"
+    cli "\`slc build\` does not support \`$flag\`" build "$flag" hello.stack -o x
+done
+cli '`slc build` does not support `--`' -a hello.stack -- x.o
+cli '`slc run` needs an input file' run
+cli '`slc run` needs an input file' run -lm -- hello.stack
+for flag in -o -a --assembler -l --lexer -p --parser -P --preprocessor -t --typecheck -static -; do
+    cli "\`slc run\` does not support \`$flag\`" run hello.stack "$flag" x
+done
 check "cli no output" 0 "$empty" "$empty" absent x
 "$slc" --typecheck bad.stack 2> "$tmp/bad.err"
 check "compile error" 1 "$empty" "$tmp/bad.err" build bad.stack -o bad
 check "compile error output" 0 "$empty" "$empty" absent bad
+
+# Run builds into a new directory in TMPDIR and keeps it. The program gets
+# the arguments after `--`, the standard streams and the environment, and its
+# exit status is the status of slc.
+runs="$tmp/run dir"
+mkdir "$runs" || exit 1
+slc_run() { TMPDIR=$runs "$slc" run "$@"; }
+printf 'from stdin\n' > "$tmp/input"
+expect done
+cp "$tmp/expect" "$tmp/expect-done" || exit 1
+expect 'from stdin'
+check "run" 40 "$tmp/expect" "$tmp/expect-done" slc_run args.stack < "$tmp/input"
+# The only entry of TMPDIR is the directory of the run, with only a.out.
+kept() {
+    local all exe
+    shopt -s nullglob dotglob
+    all=("$runs"/*)
+    exe=("$runs"/slc-run-*/*)
+    shopt -u nullglob dotglob
+    [[ ${#all[@]} -eq 1 && ${#exe[@]} -eq 1 && ${exe[0]##*/} == a.out ]] && "${exe[0]}"
+}
+check "run keeps the executable" 40 "$empty" "$tmp/expect-done" kept < /dev/null
+check "run empty arguments" 40 "$empty" "$tmp/expect-done" slc_run args.stack -- < /dev/null
+expect '[a b]' '[]' '[--]' '[-lfoo]' '[-o]' '[$(touch pwned)]' '[-]' 'from stdin'
+check "run arguments" 47 "$tmp/expect" "$tmp/expect-done" \
+    slc_run args.stack -- 'a b' '' -- -lfoo -o '$(touch pwned)' - < "$tmp/input"
+check "run no shell" 0 "$empty" "$empty" absent pwned
+check "run link" 42 "$empty" "$empty" slc_run ffi.stack '-Llib dir' -ltwice -ladd
+# The program gets the closed stdout of slc. args.stack writes nothing to
+# stdout without arguments and input. With an argument its write fails.
+closed_stdout() { slc_run args.stack "$@" < /dev/null >&-; }
+check "run closed stdout" 40 "$empty" "$tmp/expect-done" closed_stdout
+check "run closed stdout stays closed" 1 "$empty" "$empty" quiet closed_stdout -- x
+mkdir "$tmp/run-error" || exit 1
+check "run compile error" 1 "$empty" "$tmp/bad.err" env TMPDIR="$tmp/run-error" "$slc" run bad.stack
+check "run compile error no directory" 0 "$empty" "$empty" ls -A "$tmp/run-error"
+# A failed build removes the directory of the run, also when cc leaves a part
+# of the executable.
+mkdir "$tmp/run-fail" || exit 1
+fail_run() { TMPDIR=$tmp/run-fail "$slc" run hello.stack; }
+expect 'fasm says' 'Build error: `fasm` failed with exit status 3'
+check "run build failure" 3 "$empty" "$tmp/expect" with_path "$tmp/fasm3:$PATH" fail_run
+check "run build failure no directory" 0 "$empty" "$empty" ls -A "$tmp/run-fail"
+tool "$tmp/cc-partial" cc 'printf partial > "${@: -1}"; exit 5'
+expect 'Build error: `cc` failed with exit status 5'
+check "run partial executable" 5 "$empty" "$tmp/expect" with_path "$tmp/cc-partial:$PATH" fail_run
+check "run partial executable removed" 0 "$empty" "$empty" ls -A "$tmp/run-fail"
+check "run missing TMPDIR" 1 "$empty" "$tmp/expect-tmpdir" env TMPDIR="$tmp/missing" "$slc" run hello.stack
 
 # The output must not be an input file. Also for the assembly file, which is
 # checked before it is truncated.

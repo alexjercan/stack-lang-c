@@ -32,7 +32,8 @@ also when the program does not call it.
 printf '#include <stdint.h>\nint64_t add(int64_t a, int64_t b) { return a + b; }\n' > add.c
 printf 'extern c.add (int, int) (int) "add"\nfunc main () (int) in 40 2 c.add end\n' > add.stack
 cc -c -O2 -fno-stack-protector add.c -o add.o
-out/slc add.stack -o add -- add.o
+ar rcs libadd.a add.o
+out/slc build add.stack -o add -L. -ladd
 ./add; echo $status
 ```
 
@@ -40,15 +41,16 @@ The last command writes `42`.
 
 ## Linking
 
-`slc` gives `-lNAME`, `-LDIR` and all the arguments after `--` to `cc`
-after the object of the program, in the order of the command line. Use `--`
-for objects, archives and other `cc` arguments, for example `-Wl,...`.
+`slc build` and `slc run` give `-lNAME` and `-LDIR` to `cc` after the object
+of the program, in the order of the command line. They take no other linker
+arguments. Put objects into an archive with `ar`, as above.
 
 ```fish
-out/slc app.stack -o app -Llibs -lfoo -- extra.o -Wl,-z,now
+out/slc build app.stack -o app -Llibs -lfoo
 ```
 
-Without the driver, link the object of `fasm` yourself:
+For other linker arguments, for example `-Wl,...`, link the object of `fasm`
+yourself:
 
 ```fish
 out/slc -a add.stack -o add.asm

@@ -43,7 +43,13 @@ make
 To compile a `Stack` program using the `slc` compiler:
 
 ```console
-slc main.stack -o main
+slc build main.stack -o main
+```
+
+To build and run it with arguments:
+
+```console
+slc run main.stack -- first second
 ```
 
 [Documentation](docs/)

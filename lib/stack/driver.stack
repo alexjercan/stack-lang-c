@@ -6,7 +6,8 @@
 
 -- The build driver of the Stack compiler. It writes the assembly into a new
 -- private directory, runs fasm, and links the object with cc. The tools get
--- argument arrays, not a shell command, so all bytes are literal.
+-- argument arrays, not a shell command, so all bytes are literal. It can
+-- also run the program that it builds.
 
 -- A failed write is ignored, so the driver still removes its files.
 func stack_driver.error (string) () in -- message
@@ -170,6 +171,15 @@ func stack_driver.args (string, string) (array) in -- a, b
     end
 end
 
+-- The output argument for cc. cc reads an argument that starts with `@` as a
+-- response file, and one that starts with `-` as a flag, so a relative path
+-- gets the prefix "./".
+func stack_driver.cc.output (string) (string) in -- path
+    match path in
+        path "/" string.starts_with if path else "./" path string.concat fi
+    end
+end
+
 -- Build in the temporary files asm and obj. Return the exit status.
 func stack_driver.build.files (stack_ast, string, string, string, array) (int) in -- ast, asm, obj, output, link
     match ast asm obj output link in
@@ -191,7 +201,7 @@ func stack_driver.build.files (stack_ast, string, string, string, array) (int) i
                     "-nostartfiles" "-no-pie" stack_driver.args match args in
                         args obj string.& array.append unwrap
                         args link array.extend unwrap
-                        args "-o" output stack_driver.args array.extend unwrap
+                        args "-o" output stack_driver.cc.output stack_driver.args array.extend unwrap
                         "cc" args STDERR stack_driver.run
                     end
                 fi
@@ -231,5 +241,68 @@ func stack_driver.build (stack_ast, string, array, array) (int) in -- ast, outpu
                 fi
             end
         fi
+    end
+end
+
+-- Run the program exe with the arguments args (array<string>, without the
+-- name). It inherits stdin, stdout and stderr. Return its exit status, 128 +
+-- the signal number, or 127 when it cannot run.
+func stack_driver.program (string, array) (int) in -- exe, args
+    match exe args in
+        string.sizeof array.init.with_sz match argv in
+            argv exe string.& array.append unwrap
+            argv args array.extend unwrap
+            exe argv PROCESS_INHERIT process.run
+        end
+        match status ok in
+            ok not if
+                "cannot run `" exe string.concat "`" string.concat stack_driver.error
+                127
+            else status process.status.exited if
+                status process.status.code
+            else
+                128 status process.status.signal +
+            fi fi
+        end
+    end
+end
+
+-- Remove the directory of a failed run and the executable that cc can leave
+-- in it. A missing executable is not an error.
+func stack_driver.discard (string, string) () in -- exe, dir
+    match exe dir in
+        exe cstr.from pop match p in p sys.unlink pop p ptr.free end
+        dir cstr.from pop match p in
+            p sys.rmdir 0 = not if
+                "cannot remove the temporary directory `" dir string.concat "`" string.concat stack_driver.error
+            fi
+            p ptr.free
+        end
+    end
+end
+
+-- Build the executable a.out in a new temporary directory and run it with
+-- args (array<string>). After a successful build the directory and the
+-- executable are kept. A failed build removes them. link and files are as in
+-- stack_driver.build. Return the exit status of the program, or of the build
+-- when it fails.
+func stack_driver.launch (stack_ast, array, array, array) (int) in -- ast, link, args, files
+    match ast link args files in
+        "slc-run-" os.tempdir.create match dir ok in
+            ok not if
+                "cannot create a temporary directory" stack_driver.error 1
+            else
+                dir "/a.out" string.concat match exe in
+                    ast exe link files stack_driver.build match status in
+                        status 0 = not if
+                            exe dir stack_driver.discard
+                            status
+                        else
+                            exe args stack_driver.program
+                        fi
+                    end
+                end
+            fi
+        end
     end
 end

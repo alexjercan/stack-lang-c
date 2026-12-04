@@ -1,0 +1,19 @@
+@import "stdlib"
+
+-- Write each argument in brackets, copy stdin to stdout, and write "done" to
+-- stderr. It writes to stdout only when it has bytes, so it runs with a closed
+-- stdout when it has no arguments and no input. A failed write panics. The
+-- exit status is 40 and the number of arguments.
+func main (int, ptr) (int) in -- argc, argv
+    match argc argv in
+        1 while dup argc < loop -- i
+            match i in
+                "[" argv i ptr.sizeof * ptr.+ ptr.* string.init.cstr string.concat "]\n" string.concat string.stdout
+                i 1 +
+            end
+        pool pop
+        STDIN stdlib.fread.<eof> match input _ok in input string.len 0 > if input string.stdout fi end
+        "done\n" string.stderr
+        39 argc +
+    end
+end

@@ -64,10 +64,15 @@ func process.wait (int) (int, bool) in -- pid
     end
 end
 
+-- The out of process.run for a child that keeps the file descriptors of this
+-- process, also when some of them are closed.
+const PROCESS_INHERIT -1
+
 -- Run the program path with the arguments args (array<string>, the first is
 -- the name of the program) and the environment of this process. The child
--- uses out as its standard output. When the redirect or execve fails, the
--- child writes a message to stderr and exits with status 127. Return the wait status and
+-- uses out as its standard output, or changes no file descriptor when out is
+-- PROCESS_INHERIT. When the redirect or execve fails, the child writes a
+-- message to stderr and exits with status 127. Return the wait status and
 -- true, or false when the arguments contain NUL or fork or wait fails.
 func process.run (string, array, int) (int, bool) in -- path, args, out
     match path args out in
@@ -76,11 +81,13 @@ func process.run (string, array, int) (int, bool) in -- path, args, out
                 file_ok argv_ok and if
                     sys.fork match pid in
                         pid 0 = if
-                            out STDOUT = if
+                            out PROCESS_INHERIT = if
+                                0
+                            else out STDOUT = if
                                 STDOUT F_SETFD 0 sys.fcntl
                             else
                                 out STDOUT sys.dup2
-                            fi
+                            fi fi
                             0 < if
                                 "cannot redirect the output of `" path string.concat "`\n" string.concat
                             else

@@ -8,7 +8,7 @@ Run one stage with `--lexer`, `--parser`, `--preprocessor`, `--typecheck`,
 `--io`, `--import`, `--ffi`, `--driver`, `--alloc`, `--stdlib`, or
 `--runtime`. Add `--no-build` to use the existing `out/slc`. `--ffi`, `--driver` and `--alloc`
 also need a C compiler (`CC`, default `cc`). `--driver` and `--alloc` also need
-`cc` in `PATH`, and `--driver` needs `ar`.
+`cc` and `ar` in `PATH`.
 
 Runtime tests check that generated assembly contains only printable ASCII.
 
@@ -39,10 +39,13 @@ tests/nixvim/run.sh syntax
 
 ## Build programs
 
-By default, `slc` compiles a program to an executable. The default output is
-`a.out`. `-a` writes the assembly to stdout, or to the file of `-o`.
+`slc build` compiles a program to an executable. `slc FILE ...` is the same
+as `slc build FILE ...`. The default output is `a.out`. `-a` writes the
+assembly to stdout, or to the file of `-o`. Without an input file, `slc`
+reads the program from stdin.
 
 ```fish
+out/slc build main.stack -o main
 out/slc main.stack -o main
 out/slc -a main.stack -o main.asm
 ```
@@ -54,8 +57,9 @@ The driver works only on Linux x86_64:
 2. It runs `fasm` on the assembly. The output of `fasm` on stdout is
    discarded. Its errors go to stderr.
 3. It runs `cc -nostartfiles -no-pie OBJECT LINK... -o OUTPUT`. `LINK` has
-   each `-lNAME` and `-LDIR` and all the arguments after `--`, in the order of
-   the command line. The stdout of `cc` goes to stderr.
+   each `-lNAME` and `-LDIR`, in the order of the command line. A relative
+   `OUTPUT` gets the prefix `./`, so `cc` does not read `-o @FILE` as a
+   response file. The stdout of `cc` goes to stderr.
 4. It removes its files and its directory, also when a step fails.
 
 The driver writes nothing to stdout. It runs the tools with `fork` and
@@ -68,14 +72,30 @@ signal `N` stops a tool, and `127` when a tool is not found or cannot run.
 When an earlier phase fails, no tool runs.
 
 `-l`, `-p`, `-P` and `-t` stop after a phase and write no file. `-o` cannot
-be used with them. `-lNAME`, `-LDIR` and `--` are only for the executable,
-so they cannot be used with these flags or with `-a`. `-l` without a name is
-the lexer flag.
+be used with them. `-lNAME` and `-LDIR` are only for the executable, so they
+cannot be used with these flags or with `-a`. `-l` without a name is the
+lexer flag. Other arguments that start with `-` are errors: `slc` gives no
+other arguments to `cc`.
 
 The output (the executable or the assembly file) must not be a source file
 of the program (the main file or an import). For the assembly file the check
 uses the open file before it is truncated. The driver does not clean up when
 a signal stops `slc`.
+
+## Run programs
+
+```fish
+out/slc run main.stack -lfoo -- first 'second arg'
+```
+
+`slc run FILE [-lNAME] [-LDIR] [-- PROG-ARGS...]` builds `a.out` in a new
+directory `slc-run-XXXXXXXXXXXXXXXX` (mode `0700`) in `TMPDIR`, then runs it
+with the arguments after `--`. The program gets the stdin, stdout, stderr and
+environment of `slc`. The exit status of `slc` is the exit status of the
+program, or `128 + N` when signal `N` stops it. After a successful build the
+directory and the executable are kept. When the build fails, `slc` removes
+them and exits with the status of the build. `run` needs an input file and
+does not accept `-o`, `-a` or the phase flags.
 
 `make examples` builds the examples with the driver. The Makefile gives the
 `pkg-config` flags of raylib to the raylib example only.
