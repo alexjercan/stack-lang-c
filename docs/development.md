@@ -158,7 +158,9 @@ and the exit status is `1` when a file fails.
 
 The formatter changes only the whitespace between tokens and comments. The
 text of each token and comment stays the same. A file that does not lex or
-parse is not changed. Imports are not resolved. The layout:
+parse is not changed. A carriage return between tokens is a lexical error,
+so a file with CRLF line ends is not changed. Imports are not resolved. The
+layout:
 
 - Four spaces for each block level. `else`, `fi`, `loop`, `pool` and `end`
   align with the line that opens their block.

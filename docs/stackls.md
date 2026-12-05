@@ -7,8 +7,9 @@ writes them on stdout, and writes logs to stderr.
 stackls [-h | --help] [-v | --version] [--stdio]
 ```
 
-The server supports hover, go to definition and completion. It advertises
-`"hoverProvider": true`, `"definitionProvider": true`,
+The server supports hover, go to definition, completion and document
+formatting. It advertises `"hoverProvider": true`,
+`"definitionProvider": true`, `"documentFormattingProvider": true`,
 `"completionProvider": {"triggerCharacters": ["."]}` and full text
 synchronization (`"textDocumentSync": {"openClose": true, "change": 1}`).
 References and diagnostics are not supported.
@@ -21,8 +22,9 @@ The source is `stackls.stack`. It uses these libraries:
 - `lib/json.stack`: JSON values.
 - `lib/stack/service.stack` and `lib/stack/analysis.stack`: the `Stack`
   requests. They use the parts of the compiler: `lib/stack/lexer.stack`,
-  `lib/stack/parser.stack`, `lib/stack/preprocessor.stack` and
-  `lib/stack/typecheck.stack`. `stack.stack` uses the same files.
+  `lib/stack/parser.stack`, `lib/stack/preprocessor.stack`,
+  `lib/stack/typecheck.stack` and `lib/stack/format.stack`. `stack.stack`
+  uses the same files.
 
 `tests/lsp/protocol.py` uses only the Python standard library. It acts as a
 client: it starts one server per case, sends bytes, and checks the exit code
@@ -159,6 +161,20 @@ imports as hover. The result is a `CompletionList` that is complete:
 - No items in comments, strings, numbers, or the name of a new definition,
   field or binding. There are no keywords and no snippets.
 
+Formatting (`textDocument/formatting`) uses the rules of `slc fmt` (see
+[Development](development.md)):
+
+- The text of the open document is formatted, also when it is not saved.
+  The server does not read or write a file.
+- The style is fixed. The `options` of the request are ignored.
+- The result is one `TextEdit` that replaces all the text of the document, or
+  `[]` when the text is formatted or has a lexical or syntax error. The
+  error is not reported.
+- A carriage return between tokens is a lexical error, so a document with
+  CRLF line ends gets `[]`. The server does not change line ends.
+- A document that is not open gets `null`. A missing `textDocument.uri` gets
+  `-32602`.
+
 ## Known limitations
 
 - Memory grows with each message. The `Stack` runtime puts each computed
@@ -238,8 +254,7 @@ The default client options are:
 
 A key in `stack.lsp.config` replaces the default value of that key. Other
 keys of `cmd_env` are added to `STACK_HOME`. `stack.lsp.config` configures
-only the client. `stackls` supports only hover, and it does not read
-`settings` or `init_options`.
+only the client. `stackls` does not read `settings` or `init_options`.
 
 The module adds no keymaps. Use your own keymap for hover, for example `K`
 from `plugins.lsp.keymaps`.

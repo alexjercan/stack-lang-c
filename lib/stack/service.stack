@@ -3,9 +3,11 @@
 @import "lsp"
 @import "stack/preprocessor"
 @import "stack/analysis"
+@import "stack/format"
 
 -- Stack requests of the language server. It analyses an open document when
 -- a request needs it and keeps the analysis until a document changes.
+-- Formatting uses only the text of the open document.
 
 data stack_cached (string uri, stack_analysis an)
 
@@ -466,6 +468,44 @@ func stack_service.completion (stack_service, lsp.server, json_object) () in -- 
     end
 end
 
+-- The edits that format the open document in the fixed Stack style of
+-- slc fmt. The text of the open document is used, also when it is not saved,
+-- and no file is read or written. The options of the request are ignored.
+-- The result is one edit that replaces all the text, or no edits when the
+-- text is formatted or has a lexical or syntax error. Errors are not logged.
+-- null when the document is not open.
+func stack_service.formatting (lsp.server, json_object) () in -- srv, msg
+    match srv msg in
+        msg true "params" lsp.get "textDocument" lsp.get "uri" lsp.get.string match uri ok in
+            ok not if
+                msg LSP_INVALID_PARAMS "Invalid params: expected textDocument.uri" lsp.reply.error
+            else
+                srv uri lsp.server.document match doc open in
+                    open not if
+                        msg json.null lsp.reply
+                    else
+                        doc lsp.document.text match source in
+                            json.array match edits in
+                                source uri false stack_format.text match text valid in
+                                    valid if source text string.= not else false fi if
+                                        json.map match edit in
+                                            edit "range" doc 0 source string.len lsp.document.range json_object.put
+                                            edit "newText" text json.string json_object.put
+                                            edits edit json_object.push
+                                        end
+                                    fi
+                                    text valid stack_format.text.free
+                                end
+                                msg edits lsp.reply
+                            end
+                        end
+                    fi
+                end
+            fi
+        end
+    end
+end
+
 -- Answer a request that lsp.server.receive returns.
 func stack_service.request (stack_service, lsp.server, json_object) () in -- svc, srv, msg
     match svc srv msg in
@@ -476,9 +516,11 @@ func stack_service.request (stack_service, lsp.server, json_object) () in -- svc
                 svc srv msg stack_service.definition
             else name "textDocument/completion" string.= if
                 svc srv msg stack_service.completion
+            else name "textDocument/formatting" string.= if
+                srv msg stack_service.formatting
             else
                 msg LSP_METHOD_NOT_FOUND "Method not found" lsp.reply.error
-            fi fi fi
+            fi fi fi fi
         end
     end
 end

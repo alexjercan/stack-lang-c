@@ -4,6 +4,7 @@
 
 -- Format the tokens of one source file. The parser is used only to validate
 -- syntax, without resolving imports or running later compiler phases.
+-- stack_format.text formats text in memory, for slc fmt and stackls.
 
 -- Byte range of one token, and the number of LF bytes before and in it.
 -- close is the index of the closer of a block opener (in, if, while), else
@@ -429,6 +430,8 @@ func stack_format.after (stack_format_layout, array, int, int) () in
     end
 end
 
+-- The formatted source. Its bytes are a new block that nothing else uses,
+-- or ptr.null when there are no tokens. ptr.free accepts both.
 func stack_format.render (string, array) (string) in
     match source tokens in
         1 array.init.with_sz 0 0 false false -1 stack_format_layout.init match out layout in
@@ -462,6 +465,52 @@ func stack_format.render (string, array) (string) in
             out array.& ptr.free
         end
     end
+end
+
+-- Parse the source and capture the spans of its tokens and comments. The
+-- parser gets a copy of the lexer, so the capture is set first. capture is
+-- the address of spans: the caller frees spans. A lexical error is an illegal
+-- token, so the parser also gives it. When report is true, the first error
+-- goes to stderr as "path:line:col, message". Else nothing is written.
+func stack_format.valid (string, string, array, bool) (bool) in -- source, path, spans, report
+    match source path spans report in
+        source path stack_lexer.init.with_buffer match lexer in
+            lexer spans array.& stack_lexer.capture.set
+            lexer stack_parser.init.with_lexer match parser in
+                parser stack_parser.parse swp pop
+                dup not report and if parser stack_parser.diag stack_diagnostic.stderr fi
+            end
+        end
+    end
+end
+
+-- The source in the fixed Stack style. It does not read or write files.
+-- False, with empty text, when the source has a lexical or syntax error.
+-- Give the result to stack_format.text.free. path and report are for
+-- stack_format.valid.
+func stack_format.text (string, string, bool) (string, bool) in -- source, path, report
+    match source path report in
+        stack_lexer_span.sizeof array.init.with_sz match spans in
+            source path spans report stack_format.valid if
+                source spans stack_format.tokens match tokens in
+                    tokens stack_format.pair
+                    tokens stack_format.roles
+                    source tokens stack_format.render true
+                    tokens array.items ptr.free
+                    tokens array.& ptr.free
+                end
+            else
+                "" false
+            fi
+            spans array.items ptr.free
+            spans array.& ptr.free
+        end
+    end
+end
+
+-- Free the result of stack_format.text. Only valid text has its own bytes.
+func stack_format.text.free (string, bool) () in -- text, valid
+    match text valid in valid if text string.str ptr.free fi end
 end
 
 func stack_format.error (string, string) (bool) in -- path, message
@@ -747,21 +796,6 @@ func stack_format.replaceable (string, int, ptr) (bool) in -- path, fd, stat
     end
 end
 
--- Parse the source and capture the spans of its tokens and comments. The
--- parser gets a copy of the lexer, so the capture is set first. capture is
--- the address of spans: the caller frees spans.
-func stack_format.valid (string, string, array) (bool) in -- source, path, spans
-    match source path spans in
-        source path stack_lexer.init.with_buffer match lexer in
-            lexer spans array.& stack_lexer.capture.set
-            lexer stack_parser.init.with_lexer match parser in
-                parser stack_parser.parse swp pop
-                dup not if parser stack_parser.diag stack_diagnostic.stderr fi
-            end
-        end
-    end
-end
-
 func stack_format.file.read (string, ptr, bool, int, ptr) (bool) in -- path, cpath, check, source fd, stat
     match path p check fd before in
         fd before sys.fstat 0 = before stack_format.regular and not if
@@ -771,31 +805,21 @@ func stack_format.file.read (string, ptr, bool, int, ptr) (bool) in -- path, cpa
                 read_ok not if
                     path "cannot read file" stack_format.error
                 else
-                    stack_lexer_span.sizeof array.init.with_sz match spans in
-                        source path spans stack_format.valid if
-                            source spans stack_format.tokens match tokens in
-                                tokens stack_format.pair
-                                tokens stack_format.roles
-                                source tokens stack_format.render match text in
-                                    source text string.= if
-                                        true
-                                    else check if
-                                        path "not formatted" stack_format.error
-                                    else path fd before stack_format.replaceable if
-                                        path p source text before stack_format.replace
-                                    else
-                                        false
-                                    fi fi fi
-                                    text string.str ptr.free
-                                end
-                                tokens array.items ptr.free
-                                tokens array.& ptr.free
-                            end
+                    source path true stack_format.text match text valid in
+                        valid if
+                            source text string.= if
+                                true
+                            else check if
+                                path "not formatted" stack_format.error
+                            else path fd before stack_format.replaceable if
+                                path p source text before stack_format.replace
+                            else
+                                false
+                            fi fi fi
                         else
                             false
                         fi
-                        spans array.items ptr.free
-                        spans array.& ptr.free
+                        text valid stack_format.text.free
                     end
                 fi
                 source string.str ptr.free

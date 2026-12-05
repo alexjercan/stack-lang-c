@@ -98,6 +98,23 @@ for input in syntax-error lexical-error; do
 done
 no_staged "rejected input"
 
+# The diagnostic gives the file, the line and the column of the first error.
+printf 'lexical-error.stack:3:4, Lexical Error: String contains new line character\n' > lexical.err
+check "lexical diagnostic" 1 "$empty" lexical.err "$slc" fmt --check lexical-error.stack
+"$slc" fmt --check syntax-error.stack > syntax.out 2> syntax.actual
+[[ $? -eq 1 && ! -s syntax.out ]] || fail "syntax diagnostic status"
+grep -q '^syntax-error\.stack:5:4, Parser error: ' syntax.actual || fail "syntax diagnostic text"
+
+# The lexer does not accept a carriage return in code. A file with CRLF line
+# ends is a lexical error and is not changed.
+sed 's/$/\r/' "$fixture/layout.expected.stack" > crlf.stack || exit 1
+cp crlf.stack crlf.original || exit 1
+before=$(identity crlf.stack) || exit 1
+run_status "reject CRLF" 1 "$slc" fmt crlf.stack
+cmp crlf.original crlf.stack || exit 1
+[[ $(identity crlf.stack) == "$before" ]] || fail "CRLF file was replaced"
+no_staged "CRLF input"
+
 # Multiple files. Each file is reported in order, and a failure does not stop
 # the next files. --check can come after the files.
 cp "$fixture/layout.expected.stack" good.stack || exit 1

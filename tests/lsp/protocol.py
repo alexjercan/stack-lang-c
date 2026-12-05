@@ -13,7 +13,7 @@ import time
 SERVER = sys.argv[1]
 TIMEOUT = 20
 INIT_RESULT = {
-    "capabilities": {"hoverProvider": True, "definitionProvider": True,
+    "capabilities": {"hoverProvider": True, "definitionProvider": True, "documentFormattingProvider": True,
                      "completionProvider": {"triggerCharacters": ["."]},
                      "textDocumentSync": {"openClose": True, "change": 1}},
     "serverInfo": {"name": "stackls", "version": "0.1.0"},
@@ -191,7 +191,7 @@ def not_initialized():
 
 @test
 def unknown_methods():
-    got, _ = expect([frame(INIT), frame(req(2, "textDocument/formatting", {})), frame(req(3, "textDocument/references", {})),
+    got, _ = expect([frame(INIT), frame(req(2, "textDocument/rangeFormatting", {})), frame(req(3, "textDocument/references", {})),
                      frame(req(4, "$/unknown")), frame(req(5, "a\"b\\")), frame(note("$/cancelRequest", {"id": 2})),
                      frame(note("workspace/didChangeConfiguration", {})), frame(note("unknown")),
                      frame(req(6, "initialize", {})), frame(req(7, "shutdown"))],
@@ -2192,6 +2192,117 @@ def extern_symbols():
                       ("c.tick ()", 0, 0, (tick, "")), ("c.tick end", 0, 0, (tick, ""))], caps=caps)
     completions(text, [("c.tick end", 0, 2, {"only": {"c.ctl", "c.tick"},
                                             "has": {"c.ctl": (FUNC, ctl), "c.tick": (FUNC, tick)}})])
+
+
+FMT_OPTIONS = {"tabSize": 4, "insertSpaces": True}
+FMT_IN = "func   main () (int) in\n0 end"
+FMT_OUT = "func main () (int) in\n    0\nend\n"
+FMT_SYNTAX = 'func   broken()()in\n   true if\n  "x" pop\n   pool\nend\n'
+FMT_LEXICAL = 'func   broken()()in\n   "unterminated\nend\n'
+
+
+def formatting(id, uri=URI, options=FMT_OPTIONS):
+    params = {"textDocument": {"uri": uri}}
+    if options is not None:
+        params["options"] = options
+    return req(id, "textDocument/formatting", params)
+
+
+def whole(text, new):
+    """One edit that replaces all of text, to the LSP position of its end."""
+    return [{"range": {"start": pos(0, 0), "end": position(text, len(text))}, "newText": new}]
+
+
+def quiet(errs):
+    """stderr has only the log of initialize: no diagnostic and no error."""
+    assert errs == b"stackls: initialize\n", errs
+
+
+@test
+def formatting_edits():
+    """The open text, with unsaved edits, is formatted. The file on disk is
+    not read or written."""
+    unicode = 'func   main () (int) in\n"\u00e9\U0001F600" pop 0 end -- \u00fc\U0001F600'
+    unicode_out = 'func main () (int) in\n    "\u00e9\U0001F600" pop 0\nend -- \u00fc\U0001F600\n'
+    cases = [(FMT_IN, whole(FMT_IN, FMT_OUT)), (FMT_OUT, []), (FMT_SYNTAX, []), (FMT_LEXICAL, []),
+             (unicode, whole(unicode, unicode_out)), (unicode_out, []), ("", []), ("\n\n", whole("\n\n", "")),
+             ("-- only a comment", whole("-- only a comment", "-- only a comment\n"))]
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = os.path.realpath(tmp)
+        path = os.path.join(tmp, "main.stack")
+        with open(path, "w") as f:
+            f.write(FMT_OUT)
+        os.utime(path, ns=(1000000000, 2000000000))
+        before = os.stat(path)
+        uri = file_uri(path)
+        chunks, want = [init(), frame(did_open(FMT_IN, uri))], [ok(1, INIT_RESULT)]
+        for k, (text, edits) in enumerate(cases):
+            if k > 0:
+                chunks.append(frame(did_change(text, uri, version=k + 1)))
+            chunks.append(frame(formatting(10 + k, uri)))
+            want.append(ok(10 + k, edits))
+        chunks += [frame(req(2, "shutdown")), frame(note("exit"))]
+        _, errs = expect(chunks, want + [ok(2, None)], cwd=tmp)
+        quiet(errs)
+        after = os.stat(path)
+        assert os.listdir(tmp) == ["main.stack"], os.listdir(tmp)
+        with open(path) as f:
+            assert f.read() == FMT_OUT
+        assert (after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns) == \
+            (before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+        # A formatted open text is not changed when the file on disk is not
+        # formatted.
+        with open(path, "w") as f:
+            f.write(FMT_IN)
+        _, errs = expect([init(), frame(did_open(FMT_OUT, uri)), frame(formatting(2, uri))],
+                         [ok(1, INIT_RESULT), ok(2, [])], cwd=tmp)
+        quiet(errs)
+        with open(path) as f:
+            assert f.read() == FMT_IN
+        assert os.listdir(tmp) == ["main.stack"], os.listdir(tmp)
+
+
+@test
+def formatting_options():
+    """The style is fixed. Options of the client do not change it."""
+    options = [None, {}, FMT_OPTIONS, {"tabSize": 2, "insertSpaces": False},
+               {"tabSize": 8, "insertSpaces": True, "trimTrailingWhitespace": False, "insertFinalNewline": False,
+                "trimFinalNewlines": False, "stack.custom": "x"}]
+    chunks = [init(), frame(did_open(FMT_IN))]
+    chunks += [frame(formatting(10 + i, options=o)) for i, o in enumerate(options)]
+    _, errs = expect(chunks, [ok(1, INIT_RESULT)] + [ok(10 + i, whole(FMT_IN, FMT_OUT)) for i in range(len(options))])
+    quiet(errs)
+
+
+@test
+def formatting_crlf():
+    """The lexer does not accept a carriage return in code, so a document
+    with CRLF or CR line ends is a lexical error and gets no edits. A
+    carriage return at the end of a comment is part of the comment, so a
+    formatted file of comments with CRLF also gets no edits."""
+    comment = "-- one\r\n-- two\r\n"
+    texts = [FMT_OUT.replace("\n", "\r\n"), FMT_IN.replace("\n", "\r\n"), FMT_OUT.replace("\n", "\r")]
+    chunks = [init()] + [frame(did_open(t, "file:///nonexistent/crlf%d.stack" % i)) for i, t in enumerate(texts)]
+    chunks += [frame(formatting(10 + i, "file:///nonexistent/crlf%d.stack" % i)) for i in range(len(texts))]
+    chunks += [frame(did_open(comment)), frame(formatting(2))]
+    _, errs = expect(chunks, [ok(1, INIT_RESULT)] + [ok(10 + i, []) for i in range(len(texts))] + [ok(2, [])])
+    quiet(errs)
+
+
+@test
+def formatting_params():
+    """Bad params get -32602. A document that is not open gets null."""
+    bad = [None, {}, [], {"textDocument": {}}, {"textDocument": 5}, {"textDocument": {"uri": 5}},
+           {"options": FMT_OPTIONS}]
+    untitled = "untitled:Untitled-1"
+    chunks = [init(), frame(did_open(FMT_IN))]
+    chunks += [frame(req(10 + i, "textDocument/formatting", p)) for i, p in enumerate(bad)]
+    chunks += [frame(formatting(2, "file:///nonexistent/stackls-test/other.stack")),
+               frame(formatting(3, untitled)), frame(did_open(FMT_IN, untitled)), frame(formatting(4, untitled)),
+               frame(did_close()), frame(formatting(5))]
+    expect(chunks, [ok(1, INIT_RESULT)] + [err(10 + i, -32602) for i in range(len(bad))] +
+           [ok(2, None), ok(3, None), ok(4, whole(FMT_IN, FMT_OUT)), ok(5, None)])
+    expect([frame(formatting(1)), frame(INIT)], [err(1, -32002), ok(1, INIT_RESULT)])
 
 
 def main():
