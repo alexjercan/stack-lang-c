@@ -7,10 +7,13 @@
 
 const ptr.null 0 int.& ptr.*
 
+-- check if two pointers have the same address (p1, p2) -> (eq)
 func ptr.= (ptr, ptr) (bool) in
     match p1 p2 in p1 ptr.& int.* p2 ptr.& int.* = end
 end
 
+-- move a block to a new block of new_size bytes (src, old_size, new_size) -> (dst)
+-- copies the smaller of old_size and new_size bytes and frees src
 func ptr.realloc (ptr, int, int) (ptr) in
     match src old_size new_size in
         new_size ptr.alloc
@@ -23,6 +26,7 @@ func ptr.realloc (ptr, int, int) (ptr) in
     end
 end
 
+-- set n bytes at s to the low byte of c (s, c, n) -> (s)
 func ptr.memset (ptr, int, int) (ptr) in -- s, c, n
     match s c n in
         0 while -- idx
@@ -36,6 +40,8 @@ func ptr.memset (ptr, int, int) (ptr) in -- s, c, n
     end
 end
 
+-- compare n bytes of two blocks (s1, s2, n) -> (diff)
+-- diff is s1 byte - s2 byte at the first different byte, or 0
 func ptr.memcmp (ptr, ptr, int) (int) in -- s1, s2, n
     0 rot4' while -- acc, s1, s2, n
         dup 0 >
@@ -54,6 +60,7 @@ func ptr.memcmp (ptr, ptr, int) (int) in -- s1, s2, n
     pop3
 end
 
+-- count the bytes before the first NUL byte (p) -> (n)
 func ptr.strlen (ptr) (int) in
     0 swp while -- n, ptr
         dup byte.init BYTE_NULL = not

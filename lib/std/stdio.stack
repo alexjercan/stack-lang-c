@@ -3,16 +3,22 @@
 
 -- Strings on the standard streams. A failed read or write panics.
 
+-- read stdin to the end () -> (s)
+-- a failed read panics
 func string.stdin () (string) in -- ()
     STDIN stdlib.fread.<eof> -- s, ok
     unwrap -- s
 end
 
+-- write a string to stdout (s) -> ()
+-- a failed write panics
 func string.stdout (string) () in -- s
     STDOUT swp stdlib.fwrite -- bool
     unwrap
 end
 
+-- write a string to stderr (s) -> ()
+-- a failed write panics
 func string.stderr (string) () in -- s
     STDERR swp stdlib.fwrite -- bool
     unwrap

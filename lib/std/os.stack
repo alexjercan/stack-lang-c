@@ -9,6 +9,8 @@
 
 -- OS
 
+-- get the value of an environment variable (name) -> (value, found)
+-- when found is false, do not use value
 func os.env.get (string) (string, bool) in -- name
     match name in
         "" false os.env while -- result, found, ptr<c-str>
@@ -26,7 +28,8 @@ func os.env.get (string) (string, bool) in -- name
     end -- result, found
 end
 
--- n random bytes as 2 * n lowercase hex digits.
+-- make 2 * n lowercase hex digits from n random bytes (n) -> (hex, ok)
+-- a short or failed getrandom gives "" and false
 func os.random.hex (int) (string, bool) in -- n
     match n in
         n ptr.alloc match buf in
@@ -50,9 +53,10 @@ func os.random.hex (int) (string, bool) in -- n
     end
 end
 
--- Make a new directory with mode 0700 in TMPDIR, or in /tmp when TMPDIR is
--- not an absolute path. The name is prefix and 16 random hex digits. Return
--- the path and true, or false on failure.
+-- make a new directory with mode 0700 in TMPDIR (prefix) -> (path, ok)
+-- /tmp is used when TMPDIR is not an absolute path
+-- the name is prefix and 16 random hex digits; it tries 16 names while they exist
+-- any other failure, or 16 names that exist, gives "" and false
 func os.tempdir.create (string) (string, bool) in -- prefix
     match prefix in
         "TMPDIR" os.env.get match tmp ok in

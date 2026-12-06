@@ -7,8 +7,8 @@
 
 -- C strings for system calls: NUL terminated copies of strings.
 
--- A new C string with the bytes of s and a NUL byte. The bool is false when
--- s contains a NUL byte, because C cannot see the bytes after it.
+-- copy a string to a new NUL terminated C string (s) -> (p, ok)
+-- ok is false when s contains a NUL byte, because C cannot see the bytes after it
 func cstr.from (string) (ptr, bool) in -- s
     match s in
         s string.len 1 + ptr.alloc match p in
@@ -21,7 +21,8 @@ func cstr.from (string) (ptr, bool) in -- s
     end
 end
 
--- A NULL terminated array of new C strings for xs (array<string>).
+-- copy an array<string> to a new NULL terminated array of new C strings (xs) -> (argv, ok)
+-- ok is false when a string contains a NUL byte; all strings are copied
 func cstr.array (array) (ptr, bool) in -- xs
     match xs in
         xs array.count 1 + ptr.sizeof * ptr.alloc match argv in
@@ -39,7 +40,7 @@ func cstr.array (array) (ptr, bool) in -- xs
     end
 end
 
--- Free the C strings of cstr.array and the array.
+-- free the C strings of cstr.array and the array (argv) -> ()
 func cstr.array.free (ptr) () in -- argv
     match argv in
         argv while dup ptr.* ptr.null ptr.= not loop

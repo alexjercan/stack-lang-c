@@ -12,14 +12,18 @@ data error
     , string message
     )
 
+-- make a failed error with a message (message) -> (err)
 func error.fail (string) (error) in
     false swp error.init
 end
 
+-- make an ok error with an empty message () -> (err)
 func error.nil () (error) in
     true "" error.init
 end
 
+-- drop an ok error (err) -> ()
+-- a failed error writes its message to stderr and panics
 func error.unwrap (error) () in
     dup error.ok not if
         error.message "\n" string.concat string.stderr

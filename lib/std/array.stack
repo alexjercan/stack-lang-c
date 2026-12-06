@@ -10,10 +10,14 @@ data array (int capacity, int count, int sz, ptr items)
 
 const array.SIZE 32
 
+-- make an empty array of items of sz bytes (sz) -> (xs)
 func array.init.with_sz (int) (array) in -- sz
     match sz in 0 0 sz ptr.null array.init end
 end
 
+-- get a pointer to the item at index i (xs, i) -> (p, ok)
+-- an i past the end gives ptr.null and false; a negative i is not checked
+-- p is not valid after the array grows
 func array.get (array, int) (ptr, bool) in -- a, i
     match xs i in
         xs array.count i <= if
@@ -28,6 +32,8 @@ func array.get (array, int) (ptr, bool) in -- a, i
     end
 end
 
+-- copy an item to index i (xs, i, item) -> (ok)
+-- ok is false when i is out of bounds
 func array.set (array, int, ptr) (bool) in -- array, index, item
     match xs i item in
         i 0 >= i xs array.count < and if
@@ -40,10 +46,13 @@ func array.set (array, int, ptr) (bool) in -- array, index, item
     end
 end
 
+-- copy an array to a new items block (xs) -> (ys, ok)
 func array.copy (array) (array, bool) in -- a
     match xs in xs array.sz array.init.with_sz dup xs array.extend end
 end
 
+-- get a pointer to the last item (xs) -> (p, ok)
+-- an empty xs gives false; p is not valid after the array grows
 func array.last (array) (ptr, bool) in -- a
     match xs in
         xs array.count 0 <= if
@@ -54,6 +63,8 @@ func array.last (array) (ptr, bool) in -- a
     end
 end
 
+-- remove the last item (xs) -> (ok)
+-- an empty xs gives false
 func array.pop (array) (bool) in -- a
     match xs in
         xs array.count 0 <= if
@@ -64,6 +75,8 @@ func array.pop (array) (bool) in -- a
     end
 end
 
+-- check if two arrays have equal counts and equal first count bytes of items (xs, ys) -> (eq)
+-- the item size is not part of the compare
 func array.= (array, array) (bool) in -- xs, ys
     match xs ys in
         xs array.count ys array.count = if
@@ -77,8 +90,9 @@ func array.= (array, array) (bool) in -- xs, ys
     end
 end
 
--- Make room for n items. The items move to a new block and the old block is
--- freed.
+-- grow the capacity to at least n items (xs, n) -> ()
+-- the new capacity is two times the old one, array.SIZE for 0, or n when larger
+-- the items move to a new block and the old block is freed
 func array.reserve' (array, int) () in
     match xs n in
         n xs array.capacity > if
@@ -96,7 +110,8 @@ func array.reserve' (array, int) () in
     end
 end
 
--- Insert n items from p at index i. p can point into the items of xs.
+-- insert n items from p at index i (xs, i, p, n) -> ()
+-- p can point into the items of xs; i is not checked
 func array.insert' (array, int, ptr, int) () in
     match xs i' p n' in
         i' 0 + n' 0 + xs array.count 0 + xs array.sz 0 + match i n L sz in
@@ -112,12 +127,16 @@ func array.insert' (array, int, ptr, int) () in
     end
 end
 
+-- insert a copy of an item at index i (xs, i, item) -> (ok)
+-- an i past the count gives false; a negative i is not checked
 func array.insert (array, int, ptr) (bool) in -- dst, i, item
     match xs i item in
         i xs array.count <= if xs i item 1 array.insert' true else false fi
     end
 end
 
+-- insert the items of src at index i (dst, i, src) -> (ok)
+-- an i past the count gives false; a negative i and the item size of src are not checked
 func array.insert_many (array, int, array) (bool) in
     match dst i src in
         i dst array.count <= if
@@ -128,6 +147,8 @@ func array.insert_many (array, int, array) (bool) in
     end
 end
 
+-- remove the item at index i (xs, i) -> (ok)
+-- an i past the end gives false; a negative i is not checked
 func array.delete (array, int) (bool) in -- a, i
     match xs i in
         i xs array.count < if
@@ -146,10 +167,14 @@ func array.delete (array, int) (bool) in -- a, i
     end
 end
 
+-- append the items of src (dst, src) -> (ok)
+-- ok is always true
 func array.extend (array, array) (bool) in -- xs, xs'
     match dst src in dst dst array.count src array.insert_many end
 end
 
+-- append a copy of an item (xs, item) -> (ok)
+-- ok is always true
 func array.append (array, ptr) (bool) in -- a, ptr
     match xs item in
         xs array.count xs array.capacity < if
@@ -162,6 +187,8 @@ func array.append (array, ptr) (bool) in -- a, ptr
     end
 end
 
+-- swap the items at indexes i and j (xs, i, j) -> ()
+-- an index past the end panics
 func array.swap (array, int, int) () in
     match xs i j in
         xs array.sz ptr.alloc match tmp in
@@ -177,6 +204,7 @@ func array.swap (array, int, int) () in
     end
 end
 
+-- sort an array of ints in place in ascending order (xs) -> ()
 func array.sort<int> (array) () in
     match xs in
         0 while -- i
@@ -201,7 +229,7 @@ func array.sort<int> (array) () in
     end
 end
 
--- The strings joined with ", ".
+-- join an array<string> with ", " (xs) -> (s)
 func array.string.show (array) (string) in -- array<string>
     match items in
         "" 0 while dup items array.count < loop
@@ -215,6 +243,7 @@ func array.string.show (array) (string) in -- array<string>
     end
 end
 
+-- check if two array<string> have equal strings (xs, ys) -> (eq)
 func array.string.= (array, array) (bool) in -- array<string>, array<string>
     match xs ys in
         xs array.count ys array.count = if

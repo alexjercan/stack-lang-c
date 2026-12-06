@@ -10,6 +10,10 @@ const STDERR 2
 
 const stdlib.MAX_LINE 1024
 
+-- open a file to read ("r") or write ("w") (path, mode) -> (fd, ok)
+-- "w" creates the file with mode 0644 and does not truncate it
+-- ok is false only for another mode; a failed open gives a negative fd
+-- path goes to open without a copy, so a NUL byte must follow its bytes
 func stdlib.fopen (string, string) (int, bool) in -- fn, md
     match fn md in
         md "r" string.= if
@@ -22,10 +26,13 @@ func stdlib.fopen (string, string) (int, bool) in -- fn, md
     end
 end
 
+-- close a file descriptor (fd) -> (ok)
 func stdlib.fclose (int) (bool) in -- fd
     sys.close 0 =
 end
 
+-- get the device and inode numbers of a file descriptor (fd) -> (dev, ino, ok)
+-- a failed fstat gives 0, 0 and false
 func stdlib.fidentity (int) (int, int, bool) in -- fd
     match fd in
         STAT_SIZE ptr.alloc match buf in
@@ -39,7 +46,8 @@ func stdlib.fidentity (int) (int, int, bool) in -- fd
     end -- dev, ino, ok
 end
 
--- Read at most L bytes. A failed read returns "" and false.
+-- read at most max bytes with one read call (fd, max) -> (s, ok)
+-- a failed read gives "" and false
 func stdlib.fread (int, int) (string, bool) in -- fd, L
     match fd L in
         L string.memory-needed ptr.alloc match buf in
@@ -50,7 +58,8 @@ func stdlib.fread (int, int) (string, bool) in -- fd, L
     end
 end
 
--- Read until a read returns 0 bytes. A failed read returns "" and false.
+-- read until a read gives 0 bytes (fd) -> (s, ok)
+-- a failed read frees the bytes read before and gives "" and false
 func stdlib.fread.<eof> (int) (string, bool) in -- fd
     match fd in
         "" true true while loop -- s, ok
@@ -75,6 +84,8 @@ func stdlib.fread.<eof> (int) (string, bool) in -- fd
     end
 end
 
+-- write a string with one write call (fd, s) -> (ok)
+-- ok is false only when write fails; a short write is not retried
 func stdlib.fwrite (int, string) (bool) in -- fd, s
     match fd s in fd s string.str s string.len sys.write 0 >= end
 end

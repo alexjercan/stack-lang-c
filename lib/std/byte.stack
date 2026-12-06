@@ -53,6 +53,7 @@ const BYTE_| 124
 const BYTE_} 125
 const BYTE_~ 126
 
+-- check if b is an ascii punctuation byte other than quote, parens and comma (b) -> (ok)
 func byte.ispunct' (int) (bool) in -- chr
     dup BYTE_! = swp
     dup BYTE_# = swp
@@ -85,6 +86,7 @@ func byte.ispunct' (int) (bool) in -- chr
     or or or or or or or or or or or or or or or or or or or or or or or or or or or
 end
 
+-- read the byte at p as an int from 0 to 255 (p) -> (b)
 func byte.init (ptr) (int) in -- chr*
     match p in
         int.sizeof ptr.alloc match buf in
@@ -93,26 +95,32 @@ func byte.init (ptr) (int) in -- chr*
     end
 end
 
+-- check if b is an ascii digit (b) -> (ok)
 func byte.isdigit (int) (bool) in -- chr
     dup BYTE_0 >= swp BYTE_9 <= and
 end
 
+-- check if b is an ascii uppercase letter (b) -> (ok)
 func byte.isupper (int) (bool) in -- chr
     dup BYTE_A >= swp BYTE_Z <= and
 end
 
+-- check if b is an ascii lowercase letter (b) -> (ok)
 func byte.islower (int) (bool) in -- chr
     dup BYTE_a >= swp BYTE_z <= and
 end
 
+-- check if b is an ascii letter (b) -> (ok)
 func byte.isletter (int) (bool) in -- chr
     dup byte.isupper swp byte.islower or
 end
 
+-- check if b is an ascii letter or digit (b) -> (ok)
 func byte.isalnum (int) (bool) in -- chr
     dup byte.isdigit swp byte.isletter or
 end
 
+-- check if b is a tab, newline or space (b) -> (ok)
 func byte.isspace (int) (bool) in -- chr
     dup BYTE_\T = swp -- bool i
     dup BYTE_\N = swp -- bool bool i
@@ -120,6 +128,7 @@ func byte.isspace (int) (bool) in -- chr
     pop or or -- bool
 end
 
+-- check if b is an ascii letter, digit or byte.ispunct' byte (b) -> (ok)
 func byte.isname (int) (bool) in -- chr
     dup byte.isalnum swp byte.ispunct' or
 end

@@ -7,19 +7,20 @@
 -- DATA STRING
 data string (int len, ptr str)
 
--- compute how much memory you need to allocate for the string ptr
--- taking into account memory alignment by 8
+-- round a string size up to a multiple of 8 for its allocation (sz) -> (n)
+-- n is at least sz + 1, so a NUL byte fits after the bytes
 func string.memory-needed (int) (int) in -- sz
     8 + 8 / 8 *
 end
 
--- convert a c string (ptr) to a stack string
+-- make a string from a C string (p) -> (s)
+-- s shares the bytes of p; there is no copy
 func string.init.cstr (ptr) (string) in
     dup ptr.strlen -- ptr, int
     swp string.init
 end
 
--- concatenate two strings
+-- concatenate two strings (s1, s2) -> (s)
 func string.concat (string, string) (string) in -- s1, s2
     match s1 s2 in
         s1 string.len s2 string.len + -- L
@@ -32,7 +33,8 @@ func string.concat (string, string) (string) in -- s1, s2
     end
 end
 
--- create a substring given the start and length
+-- copy n bytes of a string from index i (s, i, n) -> (sub)
+-- i and n are not checked against the length of s
 func string.substr (string, int, int) (string) in -- s, i, n
     match s1 i n in
         n string.memory-needed ptr.alloc -- ptr
@@ -43,7 +45,7 @@ func string.substr (string, int, int) (string) in -- s, i, n
     end
 end
 
--- repeat a string n times
+-- repeat a string n times (s, n) -> (r)
 func string.repeat (string, int) (string) in -- s, n
     match s n in
         "" 0 while -- result, i
@@ -58,12 +60,13 @@ func string.repeat (string, int) (string) in -- s, n
     end
 end
 
--- index a string into a byte
+-- read the byte at index i (s, i) -> (b)
+-- i is not checked against the length of s
 func string.!! (string, int) (int) in
     match s i in s string.str i ptr.+ byte.init end
 end
 
--- check if two strings are equal
+-- check if two strings have the same bytes (s1, s2) -> (eq)
 func string.= (string, string) (bool) in
     match s1 s2 in
         s1 string.len s2 string.len = if
@@ -74,7 +77,7 @@ func string.= (string, string) (bool) in
     end
 end
 
--- check if a string starts with another string
+-- check if a string starts with a prefix (s, prefix) -> (ok)
 func string.starts_with (string, string) (bool) in
     match s pre in
         pre string.len s string.len > if
@@ -85,7 +88,8 @@ func string.starts_with (string, string) (bool) in
     end
 end
 
--- split a string at the given index
+-- split a string at index i (s, i) -> (left, right)
+-- an i past the end gives s and ""
 func string.split_at (string, int) (string, string) in
     match s i in
         i s string.len > if
@@ -96,7 +100,8 @@ func string.split_at (string, int) (string, string) in
     end
 end
 
--- check if string contains another string and return the index of the first occurence
+-- find the first index of needle in haystack (haystack, needle) -> (i, found)
+-- when found is false, i is the length of haystack
 func string.index (string, string) (int, bool) in -- haystack, needle
     match s sep in
         0 true while -- i, run
@@ -115,12 +120,14 @@ func string.index (string, string) (int, bool) in -- haystack, needle
     end
 end
 
--- split a string with a separator, returns first occurence only
+-- split a string at the first sep, without sep (s, sep) -> (before, after)
+-- when sep is not found, before is s and after is ""
 func string.split (string, string) (string, string) in -- string, sep
     string.cut pop
 end
 
--- same as split, but it also returns a bool if it failed or not
+-- split a string at the first sep, without sep (s, sep) -> (before, after, found)
+-- when sep is not found, before is s, after is "" and found is false
 func string.cut (string, string) (string, string, bool) in
     match s sep in
         s sep string.index not if
@@ -135,16 +142,20 @@ func string.cut (string, string) (string, string, bool) in
     end
 end
 
+-- make a one byte string from the low byte of b (b) -> (s)
 func byte.chr (int) (string) in -- chr
     match x in
         1 string.memory-needed ptr.alloc x int.& 1 ptr.@ 1 swp string.init
     end
 end
 
+-- read the first byte of a string (s) -> (b)
+-- an empty s is not checked
 func byte.ord (string) (int) in
     0 string.!!
 end
 
+-- remove the trailing tab, newline and space bytes (s) -> (trimmed)
 func string.trim_right (string) (string) in
     match s in
         s string.len while -- n

@@ -6,20 +6,25 @@
 
 -- DATA INT
 
+-- select the smaller of two ints (a, b) -> (m)
 func min (int, int) (int) in
     match a b in a b < if a else b fi end
 end
 
+-- compute the absolute value of an int (x) -> (y)
 func abs (int) (int) in
     dup 0 < if 0 swp - fi
 end
 
+-- compute x modulo m, from 0 to m - 1 when m is positive (x, m) -> (r)
 func mod (int, int) (int) in
     match x m in
         x m % match r in r 0 < if r m + else r fi end
     end
 end
 
+-- convert a digit from 0 to 9 to a one byte string (d) -> (s)
+-- any other int gives ""
 func digit.show (int) (string) in
     dup 0 = if
         pop "0"
@@ -46,6 +51,7 @@ func digit.show (int) (string) in
     fi fi fi fi fi fi fi fi fi fi
 end
 
+-- convert an int to decimal text (n) -> (s)
 func int.show (int) (string) in
     dup 0 = if
         pop "0"
@@ -64,6 +70,9 @@ func int.show (int) (string) in
     fi
 end
 
+-- parse a string of decimal digits (s) -> (n, ok)
+-- an empty s gives 0 and true; a sign or other non digit byte makes ok false
+-- when ok is false, n is not the parsed value
 func int.read (string) (int, bool) in
     -- TODO: parse negative numbers
     match s in

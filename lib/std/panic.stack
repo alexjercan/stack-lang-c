@@ -7,16 +7,21 @@
 -- Stop the program: abort, panic, unwrap, and todo. here is the source
 -- location of its use.
 
+-- exit the process with status 1 () -> ()
 const abort 1 sys.exit
 
+-- get the source location of the use as "file:line:col: " () -> (loc)
 const here -- () (string)
 __file__ ":" string.concat __line__ int.show string.concat ":" string.concat __col__ int.show string.concat ": " string.concat
 
+-- write the location and "panic!" to stderr and abort () -> ()
 const panic -- () ()
 here "panic!\n" string.concat STDERR swp stdlib.fwrite pop abort
 
+-- panic when ok is false (ok) -> ()
 const unwrap -- (ok) ()
 not if panic fi
 
+-- write the location and "todo!" to stderr and abort () -> ()
 const todo -- () ()
 here "todo!\n" string.concat STDERR swp stdlib.fwrite pop abort
