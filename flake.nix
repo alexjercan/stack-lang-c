@@ -37,8 +37,9 @@
           ];
 
           postFixup = ''
+            # Prefer the caller's toolchain and provide fallback tools for standalone use.
             wrapProgram "$out/bin/slc" \
-              --prefix PATH : ${pkgs.lib.makeBinPath [pkgs.fasm pkgs.stdenv.cc]}
+              --suffix PATH : ${pkgs.lib.makeBinPath [pkgs.fasm pkgs.stdenv.cc]}
           '';
 
           src = ./.;
