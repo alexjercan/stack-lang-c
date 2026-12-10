@@ -7,12 +7,14 @@ writes them on stdout, and writes logs to stderr.
 stackls [-h | --help] [-v | --version] [--stdio]
 ```
 
-The server supports hover, go to definition, completion and document
-formatting. It advertises `"hoverProvider": true`,
+The server supports hover, go to definition, completion, document
+formatting and the custom request `stack/stackRange` (the stacks of a
+selection). It advertises `"hoverProvider": true`,
 `"definitionProvider": true`, `"documentFormattingProvider": true`,
 `"completionProvider": {"triggerCharacters": ["."]}` and full text
 synchronization (`"textDocumentSync": {"openClose": true, "change": 1}`).
-References and diagnostics are not supported.
+It does not advertise `stack/stackRange`. References and diagnostics are not
+supported.
 
 The source is `stackls.stack`. It uses these libraries:
 
@@ -215,6 +217,74 @@ Formatting (`textDocument/formatting`) uses the rules of `slc fmt` (see
 - A document that is not open gets `null`. A missing `textDocument.uri` gets
   `-32602`.
 
+Stacks of a selection (`stack/stackRange`) is a custom request. It gives the
+types on the stack before and after the selected expressions of a `func`
+body, from the type checker of `slc`:
+
+- `params` are `{"textDocument": {"uri": URI, "version": V}, "range":
+  {"start": POSITION, "end": POSITION}}`. `version` is optional. The range
+  uses UTF-16 positions as hover, and the end is not in the range. A
+  character after the end of a line is the end of the line. An end line
+  after the end of the document is the end of the text.
+- A result with stacks is `{"before": "(T1, T2)", "after": "(T1)"}`. Each
+  string is a list of types in parentheses, from the bottom of the stack to
+  the top (the top is on the right), as in the stack lines of hover. An
+  empty stack is `"()"`.
+- A result without stacks is `{"reason": TEXT}`. TEXT is a short English
+  sentence for the user. The client must not parse it. These are the
+  reasons:
+  - `the document is not open`
+  - `the version of the document is not the version of the request`: the
+    request has a `version` that is not the version of the open document.
+  - `the selection is not in the document`: the start line is after the end
+    of the document.
+  - `the selection is empty`: it has only spaces, tabs and line ends.
+  - `the selection is not in the body of a func`: it does not start after
+    the `in` and before the `end` of a `func`. For example it is in a
+    signature, a `const`, a `data`, between definitions, or in a `func` with
+    a syntax error.
+  - `the selection does not start at an expression`: it starts inside a
+    token, at a keyword such as `else`, or in a comment of a body.
+  - `the selection does not end at the end of an expression of its block`:
+    it ends inside a token, or the last expression is in another block than
+    the first, for example from an `if` branch into the `else` branch, or
+    from a body to after its `fi`, `end` or `pool`.
+  - `the stack types are not known for the selection`: as for the stack
+    lines of hover (see below).
+- Bad `params` get `-32602`: a missing `textDocument.uri` or `range`, a
+  position that is not two integers from 0 to 2147483647, a start after the
+  end, or a `version` that is not an integer or `null`.
+- The server removes the spaces, tabs and line ends at the two ends of the
+  selection. Then the selection must start at the first token of an
+  expression and end at the end of the last token of an expression in the
+  same block: the body of the `func`, an `if` branch, an `else` branch, a
+  `match` body, a `while` condition or a `while` body. Comments and spaces
+  can come after the last expression, up to the end of the selection. A
+  `-` at the end of the selection does not start a comment. A whole
+  `if ... fi`, `match ... end` or `while ... pool` is one expression, and
+  its last keyword must be in the selection. A selection can start at the
+  condition before an `if`, or at the `if`: then the `bool` is the top of
+  `before`.
+- `before` is the stack before the first expression and `after` is the stack
+  after the last expression, from one check of the body. The server gives
+  both stacks or a reason, never one of them. The rules are the rules of the
+  stack lines of hover: an error before or in the selection, a `while` with
+  an error around the selection, a whole `if` with branches that do not
+  match, a body that is too deep or too much work, a stack with more than 64
+  items, and a selection that starts or ends at a constant without
+  expressions give no stacks. A constant in the selection expands as in
+  `slc`. In a `while` body the stacks are of one iteration.
+- The text of the open document is used, also when it is not saved. A change
+  of the document starts a new analysis. The server keeps the result of at
+  most 256 selections of each analysis, in the same 1 MiB as the stack lines
+  of hover.
+- The server answers with the text that it has when it reads the request.
+  A client that changes the document before the reply comes must ignore the
+  reply, or send `version` so that the server gives the version reason. A
+  server without this request, for example an older `stackls`, answers
+  `-32601` (method not found). The client must show that the request is not
+  supported, and not show it as an error of the selection.
+
 ## Known limitations
 
 - Memory grows with each message. The `Stack` runtime puts each computed
@@ -284,6 +354,9 @@ Options:
   package that gives `bin/stackls`.
 - `stack.lsp.config` (default `{}`): client options for
   `vim.lsp.config("stackls", ...)`, see `:h vim.lsp.Config`.
+- `stack.lsp.stackRange.key` (default `"K"`): the visual mode key that
+  shows the stack types of the selection (see
+  [Stacks of a selection](#stacks-of-a-selection)). `null` adds no mapping.
 
 Each of the two features also maps `*.stack` to the filetype `stack`. If
 both are `false`, the module changes nothing.
@@ -299,8 +372,9 @@ A key in `stack.lsp.config` replaces the default value of that key. Other
 keys of `cmd_env` are added to `STACK_HOME`. `stack.lsp.config` configures
 only the client. `stackls` does not read `settings` or `init_options`.
 
-The module adds no keymaps. Use your own keymap for hover, for example `K`
-from `plugins.lsp.keymaps`.
+The module adds no keymaps for normal mode (for visual `K` see [Stacks of a
+selection](#stacks-of-a-selection)). Use your own keymap for hover,
+for example `K` from `plugins.lsp.keymaps`.
 
 `STACK_HOME` must have the libraries of the same version as the server. The
 default package has `bin/slc`, `bin/stackls` and `lib`, so its root is
@@ -337,3 +411,56 @@ repository:
 Neovim starts the server in its current directory. `@import` of a relative
 path resolves from that directory (see [Known limitations](#known-limitations)).
 Set `cmd_cwd` in `stack.lsp.config` to use another directory.
+
+### Stacks of a selection
+
+With `stack.lsp.enable`, the module maps `stack.lsp.stackRange.key` (`K`) in
+visual mode (`:xmap`), local to each buffer where `stackls` attaches. When
+the last `stackls` client detaches from the buffer, the module removes its
+mapping. Other buffers and normal mode `K` do not change. A buffer-local
+visual mapping of the same key from you stays, also when you set it after
+the attach. The code is `editors/neovim/lua/stackls/range.lua`. Without
+Nixvim, put `editors/neovim` in `runtimepath` and call
+`require("stackls.range").setup({ key = "K" })`.
+
+In buffers of `stackls`, the buffer-local mapping is used before a global
+visual `K` of yours and before the built-in visual `K` (`'keywordprg'`). To
+keep them, set another key or no key:
+
+```nix
+{
+  programs.nixvim.stack.lsp.stackRange.key = "<leader>s"; # or null
+}
+```
+
+Select whole expressions of a `func` body and push `K`. Neovim leaves visual
+mode, sends `stack/stackRange` to `stackls` of the buffer, and shows the
+reply in a popup as hover does:
+
+```
+before: (ptr, box)
+after:  (ptr, box, int)
+```
+
+- A characterwise selection (`v`) uses `'selection'`: `inclusive` and `old`
+  have the last character, `exclusive` does not. Both directions give the
+  same range. `$` ends at the end of the line.
+- A character is what the cursor moves over: a character with its
+  composing characters, or a grapheme cluster such as an emoji with ZWJ or
+  a flag. Positions are UTF-16, so a character outside the BMP has two
+  units.
+- A linewise selection (`V`) is from the start of its first line to the end
+  of its last line, also at the end of the file.
+- A blockwise selection (`CTRL-V`) is not sent. A message tells that it is
+  not supported.
+- The request has the version of the buffer. Neovim sends the changes that
+  are not sent yet before the request, so the text that is not saved is
+  used.
+- A reason of the server, for example `the selection is empty`, shows in
+  the popup.
+- A server without `stack/stackRange` (`-32601`) gives the message `this
+  stackls does not support stack/stackRange`. Other errors and a buffer
+  without `stackls` also give a message.
+- A reply is ignored when the buffer changed, when it is not the current
+  buffer, when the client detached from the buffer, or when a newer request
+  was sent.

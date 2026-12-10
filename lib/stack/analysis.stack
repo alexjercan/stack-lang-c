@@ -906,8 +906,10 @@ end
 -- of the checked funcs (array<int>) and binds their types
 -- (array<stack_context_bind>). marks has for each id the number of the last
 -- check that uses it (array<int>), and checks is the number of the last
--- check. memo has the stack hovers (array<stack_types_memo>) and bytes the
--- length of their lines. base has the builtin constants.
+-- check. memo has the stack hovers (array<stack_types_memo>), ranges the
+-- stacks of selections (array<stack_types_range>), and bytes the length of
+-- their strings. bodies has the body extents of the funcs of the file
+-- (array<stack_types_body>). base has the builtin constants.
 data stack_types
     ( bool built
     , stack_context builtins
@@ -920,11 +922,21 @@ data stack_types
     , int checks
     , array memo
     , int bytes
+    , array ranges
+    , array bodies
     , stack_ast base
     )
 
 -- The stack lines at pos, or ok false when there are none.
 data stack_types_memo (int pos, string lines, bool ok)
+
+-- The stacks before the expression at pos and after the expression at stop,
+-- as "(...)" lists, or ok false when there are none.
+data stack_types_range (int pos, int stop, string before, string after, bool ok)
+
+-- The bytes [start, stop) of the body of the func decl of the file, or ok
+-- false when the text does not have them.
+data stack_types_body (ptr decl, int start, int stop, bool ok)
 
 -- A check stops before the recursion of the type checker and of the clones
 -- of the preprocessor when a body has more nested blocks and constant uses
@@ -941,7 +953,8 @@ const STACK_TYPES_WORK_MAX 65536
 -- the type checker is small.
 const STACK_TYPES_TRACE_MAX 2048
 -- The memo keeps at most STACK_TYPES_MEMO_MAX stack hovers and
--- STACK_TYPES_MEMO_BYTES bytes of lines. Other hovers check again.
+-- STACK_TYPES_MEMO_MAX selections, and STACK_TYPES_MEMO_BYTES bytes of
+-- strings for both. Other hovers and selections check again.
 const STACK_TYPES_MEMO_MAX 256
 const STACK_TYPES_MEMO_BYTES 1048576
 
@@ -953,7 +966,9 @@ func stack_types.new (array, stack_ast) (ptr) in -- array<stack_decl>, base
         false stack_context_symbol.sizeof array.init.with_sz true true ptr.null ptr.null stack_context.init
         decls ptr.sizeof array.init.with_sz int.sizeof array.init.with_sz int.sizeof array.init.with_sz
         stack_context_bind.sizeof array.init.with_sz int.sizeof array.init.with_sz 0
-        stack_types_memo.sizeof array.init.with_sz 0 base stack_types.init stack_types.&
+        stack_types_memo.sizeof array.init.with_sz 0 stack_types_range.sizeof array.init.with_sz
+        stack_types_body.sizeof array.init.with_sz base stack_types.init
+        stack_types.&
     end
 end
 
@@ -1690,14 +1705,81 @@ func stack_types.keep (stack_types, int, string, bool) () in -- types, pos, line
     end
 end
 
+-- pre, the strings of items with ", " between them, then post, as one new
+-- string. items is an array<string>. The string has one allocation, also
+-- when it is empty, and the caller frees it.
+func stack_types.join (string, array, string) (string) in -- pre, items, post
+    match pre items post in
+        pre string.len post string.len + 0 while dup items array.count < loop -- n, i
+            match n i in
+                n items i array.get unwrap string.* string.len + i 0 > if 2 else 0 fi +
+                i 1 +
+            end
+        pool
+        pop
+        match n in
+            n string.memory-needed ptr.alloc match buf in
+                buf pre string.str pre string.len ptr.@ pre string.len ptr.+
+                0 while dup items array.count < loop -- q, i
+                    match q i in
+                        i 0 > if q ", " string.str 2 ptr.@ 2 ptr.+ else q fi
+                        items i array.get unwrap string.* match item in
+                            item string.str item string.len ptr.@ item string.len ptr.+
+                        end
+                        i 1 +
+                    end
+                pool
+                pop
+                post string.str post string.len ptr.@ pop
+                n buf string.init
+            end
+        end
+    end
+end
+
+-- The stack types before the first expression at pos and after the last
+-- expression at stop in the body of f, bottom to top, each as one new
+-- string with stack_types.join: b1, the types before, b2, and a1, the types
+-- after, a2. The caller frees the bytes of both. False, and two literal ""
+-- that the caller does not free, when the type checker does not get to them without an
+-- error, when f has more than STACK_TYPES_TRACE_MAX work and arguments, or
+-- when a stack there has more than STACK_TRACE_ITEMS_MAX items. One check
+-- copies only these two stacks. A body over the limit is not checked here,
+-- so its binding types do not change.
+func stack_analysis.trace (stack_analysis, stack_ast_func, int, int, string, string, string, string) (string, string, bool) in -- an, f, pos, stop, b1, b2, a1, a2
+    match an f pos stop b1 b2 a1 a2 in
+        an stack_analysis.types stack_types.* match types in
+            types stack_types.built not if types an stack_types.build fi
+            types f stack_types.bounded match work bounded in
+                bounded work f stack_ast_func.args array.count + STACK_TYPES_TRACE_MAX <= and
+            end
+            if
+                pos stop ptr.null ptr.null false stack_trace.init stack_trace.& match p in
+                    types f p stack_types.check
+                    p stack_trace.* match t in
+                        t stack_trace.big t stack_trace.before ptr.null ptr.= or
+                        t stack_trace.after ptr.null ptr.= or if
+                            "" "" false
+                        else
+                            -- Each stack has at most STACK_TRACE_ITEMS_MAX items.
+                            b1 t stack_trace.before array.* b2 stack_types.join
+                            a1 t stack_trace.after array.* a2 stack_types.join true
+                        fi
+                        t stack_trace.clear
+                    end
+                    p ptr.free
+                end
+            else
+                "" "" false
+            fi
+        end
+    end
+end
+
 -- The stack types before and after the expressions at pos in the body of f,
--- bottom to top, as two comment lines. False when the type checker does not
--- get to them without an error, when f has more than STACK_TYPES_TRACE_MAX
--- work and arguments, or when a stack at pos has more than
--- STACK_TRACE_ITEMS_MAX items. The memo keeps the result for pos, also when
--- it is false. Else the body is checked again, and the check copies only the
--- stacks at pos. A body over the limit is not checked here, so its binding
--- types do not change.
+-- bottom to top, as two comment lines. False when stack_analysis.trace gives
+-- no stacks. The memo keeps the result for pos, also when it is false. Else
+-- the body is checked again, and the check copies only the stacks at pos.
 func stack_analysis.stack (stack_analysis, stack_ast_func, int) (string, bool) in -- an, f, pos
     match an f pos in
         an stack_analysis.types stack_types.* match types in
@@ -1707,36 +1789,553 @@ func stack_analysis.stack (stack_analysis, stack_ast_func, int) (string, bool) i
                         m stack_types_memo.lines m stack_types_memo.ok
                     end
                 else
-                    types stack_types.built not if types an stack_types.build fi
-                    types f stack_types.bounded match work bounded in
-                        bounded work f stack_ast_func.args array.count + STACK_TYPES_TRACE_MAX <= and
+                    an f pos pos "-- before: (" ")\n" "-- after: (" ")" stack_analysis.trace
+                    match before after ok in
+                        ok if
+                            before after string.concat
+                            before string.str ptr.free
+                            after string.str ptr.free
+                            true
+                        else
+                            "" false
+                        fi
                     end
-                    if
-                        pos ptr.null ptr.null false stack_trace.init stack_trace.& match p in
-                            types f p stack_types.check
-                            p stack_trace.* match t in
-                                t stack_trace.big t stack_trace.before ptr.null ptr.= or
-                                t stack_trace.after ptr.null ptr.= or if
-                                    "" false
-                                else
-                                    -- Each stack has at most STACK_TRACE_ITEMS_MAX items.
-                                    "-- before: (" t stack_trace.before array.* array.string.show string.concat
-                                    ")\n-- after: (" string.concat t stack_trace.after array.* array.string.show string.concat
-                                    ")" string.concat true
-                                fi
-                                t stack_trace.clear
-                            end
-                            p ptr.free
-                        end
-                    else
-                        "" false
-                    fi
                     match lines ok in
                         types pos lines ok stack_types.keep
                         lines ok
                     end
                 fi
             end
+        end
+    end
+end
+
+-- STACKS OF SELECTIONS
+
+func stack_byte.space (int) (bool) in match c in c byte.isspace c 13 = or end end
+
+-- The bytes [start, stop) of text without the spaces, tabs and line ends at
+-- the two ends.
+func stack_text.trim (string, int, int) (int, int) in -- text, start, stop
+    match text start stop in
+        start 0 + while dup stop < if text over string.!! stack_byte.space else false fi loop 1 + pool
+        match s in
+            stop 0 + while dup s > if text over 1 - string.!! stack_byte.space else false fi loop 1 - pool
+            match e in s e end
+        end
+    end
+end
+
+-- The position of the line end at or after i, or limit.
+func stack_text.line.stop (string, int, int) (int) in -- text, i, limit
+    match text i limit in
+        i 0 + while dup limit < if text over string.!! BYTE_\N = not else false fi loop 1 + pool
+    end
+end
+
+-- The first position from i to limit that is not a space, a tab, a line end
+-- or in a comment, or limit. i must not be inside a token, and limit must be
+-- at most the length of text. A "-" before limit with a "-" at limit is not
+-- a comment.
+func stack_text.skip.to (string, int, int) (int) in -- text, i, limit
+    match text start limit in
+        start 0 + true while loop -- i
+            match i in
+                i limit < if
+                    text i string.!! match c in
+                        c BYTE_- = i 1 + limit < and if text i 1 + string.!! BYTE_- = else false fi
+                        match comment in
+                            c stack_byte.space if
+                                i 1 + true
+                            else comment if
+                                text i limit stack_text.line.stop true
+                            else
+                                i false
+                            fi fi
+                        end
+                    end
+                else
+                    i false
+                fi
+            end
+        pool
+    end
+end
+
+-- The first position at or after i that is not a space, a tab, a line end
+-- or in a comment. i must not be inside a token.
+func stack_text.skip (string, int) (int) in -- text, i
+    match text i in text i text string.len stack_text.skip.to end
+end
+
+-- True when text has the keyword word at i, and no name byte after it.
+func stack_text.word (string, int, string) (bool) in -- text, i, word
+    match text i word in
+        i word string.len + match j in
+            j text string.len <= if
+                text string.str i ptr.+ word string.str word string.len ptr.memcmp 0 =
+                j text string.len < if text j string.!! byte.isname not else true fi and
+            else
+                false
+            fi
+        end
+    end
+end
+
+-- True when text has the keyword word at i, and the keyword ends at or
+-- before limit.
+func stack_text.word.to (string, int, string, int) (bool) in -- text, i, word, limit
+    match text i word limit in
+        i word string.len + limit <= if text i word stack_text.word else false fi
+    end
+end
+
+-- An if, a match or a while.
+func stack_expr_kind.block (int) (bool) in -- kind
+    match kind in
+        kind STACK_AST_EXPR_COND = kind STACK_AST_EXPR_MATCH = or kind STACK_AST_EXPR_WHILE = or
+    end
+end
+
+-- The last expression of exprs. exprs must not be empty.
+func stack_exprs.last (array) (stack_ast_expr) in -- exprs
+    match exprs in exprs exprs array.count 1 - array.get unwrap stack_ast_expr.* end
+end
+
+-- True when exprs starts at or before pos.
+func stack_exprs.starts_before (array, int) (bool) in -- exprs, pos
+    match exprs pos in
+        exprs array.count 0 > if exprs 0 array.get unwrap stack_ast_expr.* stack_ast_expr.pos pos <= else false fi
+    end
+end
+
+-- The block of expr that can have an expression at pos, or block and false
+-- when expr has no blocks: the else of an if when it starts at or before
+-- pos, else the if, the body of a match, and the body of a while when it
+-- starts at or before pos, else the condition.
+func stack_expr.inner (array, stack_ast_expr, int) (array, bool) in -- block, expr, pos
+    match block e pos in
+        e stack_ast_expr.kind match kind in
+            kind STACK_AST_EXPR_COND = if
+                e stack_ast_expr.expr stack_ast_cond.* match c in
+                    c stack_ast_cond.else_ pos stack_exprs.starts_before if
+                        c stack_ast_cond.else_
+                    else
+                        c stack_ast_cond.if_
+                    fi
+                    true
+                end
+            else kind STACK_AST_EXPR_MATCH = if
+                e stack_ast_expr.expr stack_ast_match.* stack_ast_match.exprs true
+            else kind STACK_AST_EXPR_WHILE = if
+                e stack_ast_expr.expr stack_ast_while.* match w in
+                    w stack_ast_while.exprs pos stack_exprs.starts_before if
+                        w stack_ast_while.exprs
+                    else
+                        w stack_ast_while.while_
+                    fi
+                    true
+                end
+            else
+                block false
+            fi fi fi
+        end
+    end
+end
+
+-- The block and the index of the expression that starts at pos, in exprs or
+-- in a block in it, or false. The walk goes into the last expression that
+-- starts at or before pos, so it does not recurse.
+func stack_exprs.at (array, int) (array, int, bool) in -- exprs, pos
+    match exprs pos in
+        exprs -1 false true while loop -- block, index, found
+            match block _index _found in
+                -1 0 while dup block array.count < loop -- k, i
+                    match k i in
+                        block i array.get unwrap stack_ast_expr.* stack_ast_expr.pos pos <= if i else k fi i 1 +
+                    end
+                pool
+                pop
+                match k in
+                    k 0 < if
+                        block -1 false false
+                    else
+                        block k array.get unwrap stack_ast_expr.* match e in
+                            e stack_ast_expr.pos pos = if
+                                block k true false
+                            else
+                                block e pos stack_expr.inner match inner more in inner -1 false more end
+                            fi
+                        end
+                    fi
+                end
+            end
+        pool
+    end
+end
+
+-- The position after expr in text: after its token, or after the keyword
+-- that closes its block. The scan of the keywords and of the spaces and
+-- comments between them stops at limit. False when text does not have the
+-- keywords of the tree before limit. limit must be at most the length of
+-- text.
+func stack_expr.stop.to (string, stack_ast_expr, int) (int, bool) in -- text, expr, limit
+    match text expr limit in
+        -- Follow the last expression of each block to a token or to the keyword
+        -- of an empty block, and count the blocks.
+        expr 0 0 true while loop -- e, blocks, leaf
+            match e blocks _leaf in
+                e stack_ast_expr.kind match kind in
+                    kind STACK_AST_EXPR_COND = if
+                        e stack_ast_expr.expr stack_ast_cond.* match c in
+                            c stack_ast_cond.else_ array.count 0 > if
+                                c stack_ast_cond.else_ stack_exprs.last 0 true
+                            else c stack_ast_cond.if_ array.count 0 > if
+                                c stack_ast_cond.if_ stack_exprs.last 0 true
+                            else
+                                e c stack_ast_cond.cond stack_ast_node.pos 2 + false
+                            fi fi
+                        end
+                    else kind STACK_AST_EXPR_MATCH = if
+                        e stack_ast_expr.expr stack_ast_match.* match m in
+                            m stack_ast_match.exprs array.count 0 > if
+                                m stack_ast_match.exprs stack_exprs.last 0 true
+                            else
+                                m stack_ast_match.binds match binds in
+                                    binds binds array.count 1 - array.get unwrap stack_ast_node.* match b in
+                                        e b stack_ast_node.pos b stack_ast_node.value string.len + false
+                                    end
+                                end
+                            fi
+                        end
+                    else kind STACK_AST_EXPR_WHILE = if
+                        e stack_ast_expr.expr stack_ast_while.* match w in
+                            w stack_ast_while.exprs array.count 0 > if
+                                w stack_ast_while.exprs stack_exprs.last 0 true
+                            else w stack_ast_while.while_ array.count 0 > if
+                                w stack_ast_while.while_ stack_exprs.last 0 true
+                            else
+                                e w stack_ast_while.node stack_ast_node.pos 5 + false
+                            fi fi
+                        end
+                    else
+                        e stack_ast_expr.expr stack_ast_node.* match node in
+                            e node stack_ast_node.pos node stack_ast_node.value string.len + false
+                        end
+                    fi fi fi
+                    match e' leaf more in e' blocks kind stack_expr_kind.block if 1 + fi leaf more end
+                end
+            end
+        pool
+        -- Each block ends at its keyword. Only spaces, comments and the
+        -- keywords between the parts of a block come before it.
+        match _e blocks leaf in
+            leaf blocks true blocks 0 > while loop -- i, n, ok
+                match i n _ok in
+                    text i limit stack_text.skip.to match j in
+                        text j "else" limit stack_text.word.to if
+                            j 4 + 0
+                        else text j "in" limit stack_text.word.to if
+                            j 2 + 0
+                        else text j "loop" limit stack_text.word.to if
+                            j 4 + 0
+                        else text j "fi" limit stack_text.word.to if
+                            j 2 + 1
+                        else text j "end" limit stack_text.word.to if
+                            j 3 + 1
+                        else text j "pool" limit stack_text.word.to if
+                            j 4 + 1
+                        else
+                            j -1
+                        fi fi fi fi fi fi
+                        match k d in
+                            d 0 < if k n false false else k n d - true n d - 0 > fi
+                        end
+                    end
+                end
+            pool
+            match i _n ok in i ok end
+        end
+    end
+end
+
+-- stack_expr.stop.to up to the end of text.
+func stack_expr.stop (string, stack_ast_expr) (int, bool) in -- text, expr
+    match text expr in text expr text string.len stack_expr.stop.to end
+end
+
+-- The index of the last expression of exprs from first that starts before
+-- stop, and true when stop is at its end, or after its end with only
+-- spaces and comments between them. The scan of the keywords that close
+-- the blocks of the expression, and of the spaces and comments, stops at
+-- stop. stop must be at most the length of text.
+func stack_exprs.until (string, array, int, int) (int, bool) in -- text, exprs, first, stop
+    match text exprs first stop in
+        first 0 + first 1 + while
+            dup exprs array.count < if exprs over array.get unwrap stack_ast_expr.* stack_ast_expr.pos stop < else false fi
+        loop -- j, k
+            swp pop dup 1 +
+        pool
+        pop
+        match j in
+            text exprs j array.get unwrap stack_ast_expr.* stop stack_expr.stop.to match last ok in
+                j
+                ok last stop <= and if
+                    last stop = if true else text last stop stack_text.skip.to stop = fi
+                else
+                    false
+                fi
+            end
+        end
+    end
+end
+
+-- True when text has the byte c at i.
+func stack_text.byte (string, int, int) (bool) in -- text, i, c
+    match text i c in i text string.len < if text i string.!! c = else false fi end
+end
+
+-- The position after the byte c that comes after spaces and comments from
+-- i. False when c is not there.
+func stack_text.expect (string, int, int) (int, bool) in -- text, i, c
+    match text i c in
+        text i stack_text.skip match j in text j c stack_text.byte if j 1 + true else j false fi end
+    end
+end
+
+-- The position of the keyword word that comes after spaces and comments
+-- from i. False when word is not there.
+func stack_text.expect.word (string, int, string) (int, bool) in -- text, i, word
+    match text i word in
+        text i stack_text.skip match j in j text j word stack_text.word end
+    end
+end
+
+-- The position after the last node of nodes. nodes must not be empty.
+func stack_nodes.stop (array) (int) in -- array<stack_ast_node>
+    match nodes in
+        nodes nodes array.count 1 - array.get unwrap stack_ast_node.* match n in
+            n stack_ast_node.pos n stack_ast_node.value string.len +
+        end
+    end
+end
+
+-- The bytes [start, stop) of the body of f: start is after the keyword in
+-- and stop is at the keyword end. The tree has the names of the signature
+-- and the body, and text has the parentheses and the keywords between them.
+-- False when text does not have them.
+func stack_func.body (string, stack_ast_func) (int, int, bool) in -- text, f
+    match text f in
+        -- The position after the last name of the signature, and the index
+        -- in "()()" of the first parenthesis after it.
+        f stack_ast_func.rets array.count 0 > if
+            f stack_ast_func.rets stack_nodes.stop 3
+        else f stack_ast_func.args array.count 0 > if
+            f stack_ast_func.args stack_nodes.stop 1
+        else
+            f stack_ast_func.name stack_ast_node.pos f stack_ast_func.name stack_ast_node.value string.len + 0
+        fi fi
+        match i0 n0 in
+            n0 i0 true true while loop -- n, i, ok
+                match n i _ok in
+                    text i "()()" n string.!! stack_text.expect match j ok in n 1 + j ok n 1 + 4 < ok and end
+                end
+            pool
+            match _n i ok in
+                ok if text i "in" stack_text.expect.word else i false fi match j ok1 in
+                    ok1 if
+                        j 2 + match start in
+                            f stack_ast_func.exprs array.count 0 > if
+                                text f stack_ast_func.exprs stack_exprs.last stack_expr.stop
+                            else
+                                start true
+                            fi
+                            match k ok2 in
+                                ok2 if text k "end" stack_text.expect.word else k false fi match stop ok3 in
+                                    start stop ok3
+                                end
+                            end
+                        end
+                    else
+                        j j false
+                    fi
+                end
+            end
+        end
+    end
+end
+
+-- The bytes [start, stop) of the body of the func p of text, the text of the
+-- analysis, from stack_func.body. The memo keeps them for each func of the
+-- analysis, so the signature and the spaces and comments around the body of
+-- a func are scanned at most once.
+func stack_types.body (stack_types, string, ptr) (int, int, bool) in -- types, text, p
+    match types text p in
+        types stack_types.bodies match bodies in
+            -1 0 while dup bodies array.count < loop -- found, i
+                match found i in
+                    found 0 >= if
+                        found
+                    else bodies i array.get unwrap stack_types_body.* stack_types_body.decl p ptr.= if i else found fi fi
+                    i 1 +
+                end
+            pool
+            pop
+            match found in
+                found 0 >= if
+                    bodies found array.get unwrap stack_types_body.* match b in
+                        b stack_types_body.start b stack_types_body.stop b stack_types_body.ok
+                    end
+                else
+                    text p stack_ast_func.* stack_func.body match start stop ok in
+                        p start stop ok stack_types_body.init stack_types_body.& match m in
+                            bodies m array.append unwrap m ptr.free
+                        end
+                        start stop ok
+                    end
+                fi
+            end
+        end
+    end
+end
+
+-- The stack_ast_func of the func of the file whose body has the position
+-- pos, or ptr.null. Only the last func with a name at or before pos can
+-- have it. A func with a syntax error is not in the analysis.
+func stack_analysis.owner (stack_analysis, string, int) (ptr) in -- an, text, pos
+    match an text pos in
+        an stack_analysis.refs match refs in
+            ptr.null -1 0 while dup refs array.count < loop -- decl, best, i
+                match decl best i in
+                    refs i array.get unwrap stack_ref.* match r in
+                        r stack_ref.kind STACK_REF_FUNC = r stack_ref.start pos <= and r stack_ref.start best > and if
+                            r stack_ref.decl r stack_ref.start 0 +
+                        else
+                            decl best
+                        fi
+                    end
+                    i 1 +
+                end
+            pool
+            pop2
+        end
+        match p in
+            p ptr.null ptr.= if
+                ptr.null
+            else
+                an stack_analysis.types stack_types.* text p stack_types.body match start stop ok in
+                    ok start pos <= and pos stop < and if p else ptr.null fi
+                end
+            fi
+        end
+    end
+end
+
+-- The index of the selection from pos to stop in the memo, or -1.
+func stack_types.range.lookup (stack_types, int, int) (int) in -- types, pos, stop
+    match types pos stop in
+        types stack_types.ranges match ranges in
+            -1 0 while dup ranges array.count < loop -- found, i
+                match found i in
+                    found 0 >= if
+                        found
+                    else
+                        ranges i array.get unwrap stack_types_range.* match r in
+                            r stack_types_range.pos pos = r stack_types_range.stop stop = and if i else found fi
+                        end
+                    fi
+                    i 1 +
+                end
+            pool
+            pop
+        end
+    end
+end
+
+-- Keep the stacks of the selection when the memo has space for them. True
+-- when the memo keeps them; then the memo owns the strings.
+func stack_types.range.keep (stack_types, int, int, string, string, bool) (bool) in -- types, pos, stop, before, after, ok
+    match types pos stop before after ok in
+        before string.len after string.len + match n in
+            types stack_types.ranges array.count STACK_TYPES_MEMO_MAX <
+            types stack_types.bytes n + STACK_TYPES_MEMO_BYTES <= and if
+                types types stack_types.bytes n + stack_types.bytes.set
+                pos stop before after ok stack_types_range.init stack_types_range.& match m in
+                    types stack_types.ranges m array.append unwrap m ptr.free
+                end
+                true
+            else
+                false
+            fi
+        end
+    end
+end
+
+-- The stacks before the first expression at pos and after the last
+-- expression at stop in the body of f, as "(...)" lists, or a reason. The
+-- memo keeps the result, also when there are no stacks. owned is true when
+-- the memo is full and the stacks are new; then the caller frees their
+-- bytes.
+func stack_analysis.range.stacks (stack_analysis, stack_ast_func, int, int) (string, string, string, bool, bool) in -- an, f, pos, stop
+    match an f pos stop in
+        an stack_analysis.types stack_types.* match types in
+            types pos stop stack_types.range.lookup match found in
+                found 0 >= if
+                    types stack_types.ranges found array.get unwrap stack_types_range.* match m in
+                        m stack_types_range.before m stack_types_range.after m stack_types_range.ok false
+                    end
+                else
+                    an f pos stop "(" ")" "(" ")" stack_analysis.trace
+                    match b a k in b a k types pos stop b a k stack_types.range.keep not k and end
+                fi
+            end
+        end
+        match before after ok owned in
+            before after ok if "" else "the stack types are not known for the selection" fi ok owned
+        end
+    end
+end
+
+-- The stacks before and after the expressions in the bytes [start, stop) of
+-- text, the text of the analysis, as "(...)" lists from the bottom to the
+-- top. Without the spaces at its ends, the selection must start at an
+-- expression and end at the end of an expression of the same block of a func
+-- body. Spaces and comments can come after that expression. A whole if,
+-- match or while is one expression. A func with a syntax error is not in the
+-- analysis. When ok is false, the reason tells why there are no stacks. When
+-- owned is true, the caller frees the bytes of the stacks.
+func stack_analysis.range (stack_analysis, string, int, int) (string, string, string, bool, bool) in -- an, text, start, stop
+    match an text start stop in
+        text start stop stack_text.trim match s e in
+            s e >= if
+                "" "" "the selection is empty" false false
+            else
+                an text s stack_analysis.owner match p in
+                    p ptr.null ptr.= if
+                        "" "" "the selection is not in the body of a func" false false
+                    else
+                        p stack_ast_func.* match f in
+                            f stack_ast_func.exprs s stack_exprs.at match block i hit in
+                                hit not if
+                                    "" "" "the selection does not start at an expression" false false
+                                else
+                                    text block i e stack_exprs.until match j ok in
+                                        ok not if
+                                            "" "" "the selection does not end at the end of an expression of its block"
+                                            false false
+                                        else
+                                            an f
+                                            block i array.get unwrap stack_ast_expr.* stack_ast_expr.pos
+                                            block j array.get unwrap stack_ast_expr.* stack_ast_expr.pos
+                                            stack_analysis.range.stacks
+                                        fi
+                                    end
+                                fi
+                            end
+                        end
+                    fi
+                end
+            fi
         end
     end
 end
@@ -1780,6 +2379,22 @@ func stack_types.free (ptr) () in
                 pop
                 memo array.items ptr.free
             end
+            types stack_types.ranges match ranges in
+                0 while dup ranges array.count < loop
+                    match i in
+                        ranges i array.get unwrap stack_types_range.* match r in
+                            r stack_types_range.ok if
+                                r stack_types_range.before string.str ptr.free
+                                r stack_types_range.after string.str ptr.free
+                            fi
+                        end
+                        i 1 +
+                    end
+                pool
+                pop
+                ranges array.items ptr.free
+            end
+            types stack_types.bodies array.items ptr.free
             types stack_types.base stack_ast.features array.items ptr.free
         end
         p ptr.free

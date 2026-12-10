@@ -82,6 +82,16 @@
     stack.syntax.enable = true;
     filetype.extension.stack = "other";
   };
+  rangeKey = eval {
+    stack.lsp.enable = true;
+    stack.lsp.stackRange.key = "<leader>s";
+  };
+  noRange = eval {
+    stack.lsp.enable = true;
+    stack.lsp.stackRange.key = null;
+  };
+  rangeFile = "lua/stackls/range.lua";
+  rangeSetup = key: ''require("stackls.range").setup({ key = "${key}" })'';
   directServer = eval {
     stack.lsp.enable = true;
     lsp.servers.stackls.config.root_markers = [".git"];
@@ -97,6 +107,7 @@
     "syntax: *.stack has the stack filetype" = syntaxOnly.filetype.extension.stack == "stack";
     "syntax: no language server" = !(hasStackls syntaxOnly) && !(contains "stackls" syntaxOnly.content);
     "syntax: no keymaps" = noKeymaps syntaxOnly;
+    "syntax: no stack/stackRange file" = !(hasAttr rangeFile syntaxOnly.extraFiles);
     "syntax: user filetype wins" = userFiletype.filetype.extension.stack == "other";
 
     "lsp: default client config" = lspDefaults.lsp.servers.stackls.config == defaultConfig pkg;
@@ -107,7 +118,18 @@
       && contains "${pkg}/bin/stackls" lspDefaults.content;
     "lsp: no syntax file" = !(hasAttr "syntax/stack.vim" lspDefaults.extraFiles);
     "lsp: *.stack has the stack filetype" = lspDefaults.filetype.extension.stack == "stack";
-    "lsp: no keymaps" = noKeymaps lspDefaults;
+    # Visual K is a buffer-local mapping from an LspAttach autocmd in
+    # init.lua, not a Nixvim keymap.
+    "lsp: no Nixvim keymaps" = noKeymaps lspDefaults;
+    "lsp: lua/stackls/range.lua is the bundled file" =
+      toString lspDefaults.extraFiles.${rangeFile}.source
+      == "${stack.outPath}/editors/neovim/lua/stackls/range.lua";
+    "lsp: init.lua maps visual K for stackls" = contains (rangeSetup "K") lspDefaults.content;
+    "range: stackRange.key sets the key" = contains (rangeSetup "<leader>s") rangeKey.content;
+    "range: stackRange.key null adds no mapping" =
+      !(hasAttr rangeFile noRange.extraFiles)
+      && !(contains "stackls.range" noRange.content)
+      && hasStackls noRange;
     "lsp: server is not put on PATH" = lspDefaults.extraPackages == baseline.extraPackages;
 
     "example: syntax, lsp and root_markers" =

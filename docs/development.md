@@ -19,7 +19,7 @@ nix flake check
 ```
 
 Run the tests of the Nixvim module. `eval` evaluates the module and builds
-nothing. `headless` builds Neovim and checks filetype, syntax, LSP and hover.
+nothing. `headless` builds Neovim and checks filetype, syntax, LSP, hover and visual `K`.
 `NIXVIM` selects the Nixvim flake. Use the revision of your configuration:
 
 ```fish
@@ -31,10 +31,12 @@ The tests use `path:` of the repository, so untracked files are included.
 Set `STACK` to use another reference of this flake.
 
 `syntax` checks only `syntax/stack.vim` with the `nvim` of `PATH` (or
-`NVIM_BIN`). It builds nothing:
+`NVIM_BIN`). `range` checks visual `K` (`lua/stackls/range.lua`) with a mock
+`stackls` in the same Neovim. They build nothing:
 
 ```fish
 tests/nixvim/run.sh syntax
+tests/nixvim/run.sh range
 ```
 
 ## Build programs

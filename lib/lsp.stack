@@ -730,6 +730,48 @@ func lsp.position.params (json_object) (string, int, int, bool) in
     end
 end
 
+-- The line and the character of the Position at key in obj. False when it
+-- is not valid.
+func lsp.position.get (json_object, bool, string) (int, int, bool) in -- obj, ok, key
+    lsp.get match pos ok in
+        pos ok "line" lsp.get.int pos ok "character" lsp.get.int
+        match line ok_line character ok_character in
+            line character ok_line ok_character and line lsp.uinteger and character lsp.uinteger and
+        end
+    end
+end
+
+-- The uri and the start and end positions of params with textDocument and
+-- range. False when they are not valid, or when the start is after the end.
+func lsp.range.params (json_object) (string, int, int, int, int, bool) in
+    match msg in
+        msg true "params" lsp.get match params ok in
+            params ok "textDocument" lsp.get "uri" lsp.get.string
+            params ok "range" lsp.get match range ok' in
+                range ok' "start" lsp.position.get
+                range ok' "end" lsp.position.get
+            end
+        end
+        match uri ok_uri line character ok_start line' character' ok_end in
+            uri line character line' character'
+            ok_uri ok_start and ok_end and
+            line line' < line line' = character character' <= and or and
+        end
+    end
+end
+
+-- The byte offset of the end of a range. A line after the end of the text
+-- is the end of the text, else it is as lsp.document.offset.
+func lsp.document.offset.end (lsp.document, int, int) (int) in -- doc, line, character
+    match doc line character in
+        line doc lsp.document.lines.get array.count >= if
+            doc lsp.document.text string.len
+        else
+            doc line character lsp.document.offset pop
+        fi
+    end
+end
+
 -- HOVER
 
 -- A fence of backticks that is longer than each run of backticks in text.

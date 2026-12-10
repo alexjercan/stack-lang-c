@@ -52,8 +52,23 @@ in {
           replaces the default value of the same key. Other keys of
           `cmd_env` are added to `STACK_HOME`.
 
-          These options configure the client only. `stackls` supports only
-          hover, and it does not read `settings` or `init_options`.
+          These options configure the client only. `stackls` does not read
+          `settings` or `init_options`.
+        '';
+      };
+
+      stackRange.key = mkOption {
+        type = types.nullOr types.str;
+        default = "K";
+        example = "<leader>s";
+        description = ''
+          The visual mode key that shows the stack types before and after
+          the selection, from the request `stack/stackRange` of `stackls`.
+          The key is mapped with `:xmap` only in the buffers where
+          `stackls` attaches, and removed when the last `stackls` client
+          detaches. Normal mode `K` and other buffers do not change. In
+          those buffers the mapping is used before a global visual `K`;
+          set another key or `null` (no mapping) to keep a global one.
         '';
       };
     };
@@ -80,6 +95,13 @@ in {
           cfg.lsp.config
         ];
       };
+    })
+
+    (mkIf (cfg.lsp.enable && cfg.lsp.stackRange.key != null) {
+      extraFiles."lua/stackls/range.lua".source = ./lua/stackls/range.lua;
+      extraConfigLua = ''
+        require("stackls.range").setup({ key = ${builtins.toJSON cfg.lsp.stackRange.key} })
+      '';
     })
   ];
 }

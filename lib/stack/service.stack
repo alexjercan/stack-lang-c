@@ -506,6 +506,73 @@ func stack_service.formatting (lsp.server, json_object) () in -- srv, msg
     end
 end
 
+-- The version in params.textDocument of a request: the version and true
+-- when it is an integer, 0 and false when it is missing or null. valid is
+-- false for other values.
+func stack_service.version (json_object) (int, bool, bool) in -- msg
+    match msg in
+        msg true "params" lsp.get "textDocument" lsp.get "version" lsp.get match v found in
+            found not v json_object.kind JSON_OBJECT_NULL = or if
+                0 false true
+            else
+                v json_object.int match n ok in n ok ok end
+            fi
+        end
+    end
+end
+
+-- The stacks of a selection (stack/stackRange): the stack types before and
+-- after the expressions in a range of the open document, also when it is not
+-- saved. params are a textDocument with a uri and an optional version, and a
+-- range with UTF-16 positions; the end is not in the range. The result is
+-- {"before": "(...)", "after": "(...)"} with the types from the bottom to the
+-- top, or {"reason": "..."} when there are no stacks. Bad params get
+-- -32602.
+func stack_service.range (stack_service, lsp.server, json_object) () in -- svc, srv, msg
+    match svc srv msg in
+        msg lsp.range.params match uri line character line' character' ok in
+            msg stack_service.version match version given valid in
+                ok valid and not if
+                    msg LSP_INVALID_PARAMS "Invalid params: expected textDocument.uri and a range" lsp.reply.error
+                else
+                    srv uri lsp.server.document match doc open in
+                        open not if
+                            "" "" "the document is not open" false false
+                        else given version doc lsp.document.version = not and if
+                            "" "" "the version of the document is not the version of the request" false false
+                        else
+                            doc line character lsp.document.offset match start ok' in
+                                ok' not if
+                                    "" "" "the selection is not in the document" false false
+                                else
+                                    svc srv doc stack_service.analysis doc lsp.document.text
+                                    start doc line' character' lsp.document.offset.end stack_analysis.range
+                                fi
+                            end
+                        fi fi
+                    end
+                    match before after reason found owned in
+                        json.map match result in
+                            found if
+                                result "before" before json.string json_object.put
+                                result "after" after json.string json_object.put
+                            else
+                                result "reason" reason json.string json_object.put
+                            fi
+                            msg result lsp.reply
+                        end
+                        -- json.string copies the stacks. The memo owns them unless owned is true.
+                        owned if
+                            before string.str ptr.free
+                            after string.str ptr.free
+                        fi
+                    end
+                fi
+            end
+        end
+    end
+end
+
 -- Answer a request that lsp.server.receive returns.
 func stack_service.request (stack_service, lsp.server, json_object) () in -- svc, srv, msg
     match svc srv msg in
@@ -518,9 +585,11 @@ func stack_service.request (stack_service, lsp.server, json_object) () in -- svc
                 svc srv msg stack_service.completion
             else name "textDocument/formatting" string.= if
                 srv msg stack_service.formatting
+            else name "stack/stackRange" string.= if
+                svc srv msg stack_service.range
             else
                 msg LSP_METHOD_NOT_FOUND "Method not found" lsp.reply.error
-            fi fi fi fi
+            fi fi fi fi fi
         end
     end
 end

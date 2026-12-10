@@ -109,13 +109,33 @@ local local_func = hover(12, 7)
 check(local_func:find("func generate.data", 1, true) ~= nil,
   "hover on a function of the file: " .. local_func)
 
--- The module adds no keymaps. K and other LSP keys belong to the user.
+-- The module adds no global keymaps. Normal K and other LSP keys belong to
+-- the user. Visual K is local to the buffers of stackls.
 for _, mode in ipairs({ "n", "x" }) do
   local global_k = vim.tbl_filter(function(map)
     return map.lhs == "K"
   end, vim.api.nvim_get_keymap(mode))
   check(#global_k == 0, "no global K mapping in mode " .. mode)
 end
+local range = require("stackls.range")
+check(vim.fn.maparg("K", "x", false, true).desc == range.desc, "visual K in the Stack buffer")
+check(vim.fn.maparg("K", "n", false, true).desc ~= range.desc, "normal K is not from the module")
+
+-- Visual K on `dup -1 +` of generate.data shows the stacks in a popup.
+local function popup()
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_get_config(w).relative ~= "" then
+      return vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w), 0, -1, false)
+    end
+  end
+end
+vim.api.nvim_feedkeys(vim.keycode("7G0wvf+K"), "mx", false)
+check(vim.wait(10000, function()
+  return popup() ~= nil
+end, 50), "visual K opens a popup")
+local lines = popup()
+check(vim.deep_equal(lines, { "before: (int)", "after:  (int, int)" }),
+  "popup has the stacks of the selection: " .. vim.inspect(lines))
 
 client:stop()
 vim.cmd("qall!")

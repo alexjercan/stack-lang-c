@@ -2639,6 +2639,377 @@ def formatting_params():
     expect([frame(formatting(1)), frame(INIT)], [err(1, -32002), ok(1, INIT_RESULT)])
 
 
+def stack_range(id, start, end, uri=URI, version=None):
+    doc = {"uri": uri}
+    if version is not None:
+        doc["version"] = version
+    return req(id, "stack/stackRange", {"textDocument": doc, "range": {"start": start, "end": end}})
+
+
+def sel(text, needle, n=0, until=None):
+    """The span of the n-th needle, or from it to the end of the first until
+    after it."""
+    i = find(text, needle, n)
+    return i, i + len(needle) if until is None else text.index(until, i) + len(until)
+
+
+def stacks(before, after):
+    return {"before": "(%s)" % before, "after": "(%s)" % after}
+
+
+R_EMPTY = "the selection is empty"
+R_FUNC = "the selection is not in the body of a func"
+R_START = "the selection does not start at an expression"
+R_END = "the selection does not end at the end of an expression of its block"
+R_UNKNOWN = "the stack types are not known for the selection"
+R_OPEN = "the document is not open"
+R_VERSION = "the version of the document is not the version of the request"
+R_OUTSIDE = "the selection is not in the document"
+
+
+def ranges(text, cases, uri=URI, **kw):
+    """Open text and ask for the stacks of each case ((start, stop), want):
+    the bytes [start, stop) of text. want is stacks(...) or a reason."""
+    chunks, want = [init(), frame(did_open(text, uri))], [ok(1, INIT_RESULT)]
+    for k, ((i, j), w) in enumerate(cases):
+        chunks.append(frame(stack_range(10 + k, position(text, i), position(text, j), uri)))
+        want.append(ok(10 + k, w if isinstance(w, dict) else {"reason": w}))
+    chunks += [frame(req(2, "shutdown")), frame(note("exit"))]
+    return expect(chunks, want + [ok(2, None)], **kw)
+
+
+RANGE = ('data box (int n, bool f)\n'
+         'const TWO 1 2\n'
+         'const SEL if 1 else 2 fi\n'
+         'const NONE\n'
+         'func f (ptr) (int) in\n'
+         '    7 true box.init dup box.f match b in\n'
+         '        TWO + b SEL + -- sum\n'
+         '        0 while dup 3 < loop 1 + pool pop\n'
+         '        b if 1 + else "x" pop fi\n'
+         '        NONE\n'
+         '    end\n'
+         '    swp pop swp pop\n'
+         'end\n'
+         'func g () () in 1 "s" + 2 pop end\n'
+         'func h () () in true if 1 else "s" fi pop end\n'
+         'func u () () in "\u00e9\U0001f600" pop 1 2 + pop end\n')
+
+
+@test
+def stack_range_selections():
+    """Whole expressions of one block get the stacks before and after them,
+    from the bottom to the top."""
+    t = RANGE
+    _, errs = ranges(t, [
+        (sel(t, "7 true box.init"), stacks("ptr", "ptr, box")),
+        # One expression gives the stack lines of its hover.
+        (sel(t, "7"), stacks("ptr", "ptr, int")),
+        (sel(t, "box.f"), stacks("ptr, box, box", "ptr, box, bool")),
+        # Constants expand. Spaces at the ends and a comment at the end are
+        # not part of the selection.
+        (sel(t, "TWO + b SEL +"), stacks("ptr, box", "ptr, box, int")),
+        (sel(t, "TWO + b SEL + -- sum"), stacks("ptr, box", "ptr, box, int")),
+        (sel(t, "\n        TWO", 0, "-- sum\n  "), stacks("ptr, box", "ptr, box, int")),
+        (sel(t, "  TWO"), stacks("ptr, box", "ptr, box, int, int")),
+        # A whole while, with or without the value before it, its condition
+        # and its body.
+        (sel(t, "0 while", 0, "pool"), stacks("ptr, box, int", "ptr, box, int, int")),
+        (sel(t, "while dup", 0, "pool"), stacks("ptr, box, int, int", "ptr, box, int, int")),
+        (sel(t, "dup 3 <"), stacks("ptr, box, int, int", "ptr, box, int, int, bool")),
+        (sel(t, "1 + pool", 0, "+"), stacks("ptr, box, int, int", "ptr, box, int, int")),
+        # A whole if, with or without its condition, and one branch.
+        (sel(t, "b if", 0, "fi"), stacks("ptr, box, int", "ptr, box, int")),
+        (sel(t, "if 1 +", 0, "fi"), stacks("ptr, box, int, bool", "ptr, box, int")),
+        (sel(t, '"x" pop'), stacks("ptr, box, int", "ptr, box, int")),
+        # A whole match, and the body of the func.
+        (sel(t, "match b", 0, "    end"), stacks("ptr, box, bool", "ptr, box, int")),
+        (sel(t, "7 true", 0, "swp pop swp pop"), stacks("ptr", "int")),
+        (sel(t, "1 2 +"), stacks("", "int")),
+    ])
+    assert b"Semantic error" not in errs, errs
+
+
+@test
+def stack_range_rejects():
+    """Other selections get a reason."""
+    t = RANGE
+    _, errs = ranges(t, [
+        (sel(t, "    7"), stacks("ptr", "ptr, int")),
+        (sel(t, "    "), R_EMPTY),
+        ((find(t, "7"), find(t, "7")), R_EMPTY),
+        # Mid-token starts and ends.
+        (sel(t, "WO + b"), R_START),
+        (sel(t, "TWO + b SE"), R_END),
+        (sel(t, "ox.init"), R_START),
+        # Keywords, signatures and comments are not expressions.
+        (sel(t, 'else "x" pop'), R_START),
+        (sel(t, "(ptr) (int)"), R_FUNC),
+        (sel(t, "-- sum"), R_START),
+        # The keyword in is before the body.
+        (sel(t, "in\n    7 true"), R_FUNC),
+        # Selections that cross a block.
+        (sel(t, '1 + else "x"'), R_END),
+        (sel(t, '"x" pop fi'), R_END),
+        (sel(t, "1 + pool pop"), R_END),
+        (sel(t, "TWO +", 0, "0 while dup"), R_END),
+        (sel(t, "NONE\n    end"), R_END),
+        (sel(t, "swp pop swp pop\nend"), R_END),
+        # Not in a func body.
+        (sel(t, "1 2"), R_FUNC),
+        (sel(t, "int n"), R_FUNC),
+        (sel(t, "if 1 else 2"), R_FUNC),
+        # Errors: before an error, at it and after it. Branches that do not
+        # match: each branch has a stack, the whole if has none.
+        (sel(t, '1 "s"'), stacks("", "int, string")),
+        (sel(t, '1 "s" +'), R_UNKNOWN),
+        (sel(t, "2 pop"), R_UNKNOWN),
+        (sel(t, '"s"', 1), stacks("", "string")),
+        (sel(t, "if 1 else", 1, "fi"), R_UNKNOWN),
+        (sel(t, "true if", 0, "fi pop"), R_UNKNOWN),
+        # A constant without expressions.
+        (sel(t, "NONE", 1), R_UNKNOWN),
+    ])
+    assert b"Semantic error" not in errs, errs
+
+
+EXTENT = ('func k (int -- first\n, int) -- args\n (int) -- rets\n in + end\n'
+          'func r () (int) in 5 end\n'
+          'func a1 (int) () in pop end\n'
+          'func z () () in 6 pop end\n'
+          '-- between\n'
+          'func e () () in end\n'
+          'func bad () () in 3 pop\n')
+
+
+@test
+def stack_range_extent():
+    """The body of a func is from its in to its end, from the parsed names of
+    the signature and the text between them."""
+    t = EXTENT
+    ranges(t, [
+        (sel(t, "+"), stacks("int, int", "int")),
+        (sel(t, "5"), stacks("", "int")),
+        (sel(t, "pop end"), R_END),
+        (sel(t, "pop", 0), stacks("int", "")),
+        (sel(t, "6 pop"), stacks("", "")),
+        (sel(t, "(int)"), R_FUNC),
+        (sel(t, "-- args"), R_FUNC),
+        (sel(t, "in + end", 0, "in"), R_FUNC),
+        (sel(t, "end", 0), R_FUNC),
+        (sel(t, "-- between"), R_FUNC),
+        # An empty body, then a func with a syntax error.
+        (sel(t, "in end"), R_FUNC),
+        (sel(t, "end", 4), R_FUNC),
+        (sel(t, "3 pop"), R_FUNC),
+    ])
+
+
+@test
+def stack_range_bodies():
+    """The server keeps the body of each func of an analysis. A request
+    after the body of a func is kept uses the right body, also in another
+    func, in a signature and after a body."""
+    long = "y" * 20000
+    t = ("func p (int -- %s\n) (int) -- %s\n in 1 + -- %s\n end\n"
+         "func q () () in 2 pop end -- %s\n"
+         "func w () () in end\n") % (long, long, long, long)
+    cases = [
+        (sel(t, "1 +"), stacks("int", "int")),
+        (sel(t, "2 pop"), stacks("", "")),
+        (sel(t, "1"), stacks("int", "int, int")),
+        (sel(t, "1 + -- " + long), stacks("int", "int")),
+        (sel(t, "-- " + long, 0), R_FUNC),
+        (sel(t, "-- " + long, 1), R_FUNC),
+        (sel(t, "-- " + long, 2), R_START),
+        (sel(t, "-- " + long, 3), R_FUNC),
+        (sel(t, "end", 0), R_FUNC),
+        (sel(t, "end", 2), R_FUNC),
+    ]
+    ranges(t, cases + cases[::-1] + cases)
+
+
+@test
+def stack_range_closers():
+    """The keywords that close the blocks of the last expression must be in
+    the selection. The scan for them stops at the end of the selection."""
+    long = "z" * 20000
+    t = ("func f () () in\n"
+         "    true if 1 pop -- %s\n"
+         "    fi\n"
+         "    false if 2 else 3 fi pop\n"
+         "end\n" % long)
+    ranges(t, [
+        (sel(t, "true if 1 pop"), R_END),
+        (sel(t, "true if 1 pop -- zzz"), R_END),
+        (sel(t, "true if 1 pop -- " + long), R_END),
+        (sel(t, "true if 1 pop -- " + long + "\n    "), R_END),
+        (sel(t, "true if 1 pop -- " + long + "\n    f"), R_END),
+        (sel(t, "true if 1 pop -- " + long + "\n    fi"), stacks("", "")),
+        (sel(t, "1 pop"), stacks("", "")),
+        (sel(t, "1 pop -- " + long), stacks("", "")),
+        (sel(t, "false if 2 else 3"), R_END),
+        (sel(t, "false if 2 else 3 f"), R_END),
+        (sel(t, "false if 2 else 3 fi"), stacks("", "int")),
+        (sel(t, "false if 2 else 3 fi pop"), stacks("", "")),
+    ])
+
+
+@test
+def stack_range_trivia():
+    """Spaces and comments after the last expression are scanned only up to
+    the end of the selection."""
+    long = "x" * 20000
+    t = ("func f () () in\n"
+         "    7 -- a\n"
+         "    -- b\n"
+         "    pop 1 2 + -- %s\n"
+         "    pop\n"
+         "end\n" % long)
+    ranges(t, [
+        (sel(t, "7 -- a\n    -- b"), stacks("", "int")),
+        (sel(t, "7 -- a\n    -- b\n    "), stacks("", "int")),
+        (sel(t, "7 -- a\n    -- b\n    p"), R_END),
+        (sel(t, "1 2 + -- " + "x" * 10), stacks("", "int")),
+        (sel(t, "1 2 + -- " + long), stacks("", "int")),
+        (sel(t, "1 2 + -- " + long + "\n    pop"), stacks("", "")),
+        (sel(t, "1 2 + -"), R_END),
+    ])
+
+
+@test
+def stack_range_strings_whiles():
+    """Strings with escapes and comment bytes are one token. A while with an
+    error has no stacks in it."""
+    t = ('func s () () in "a\\"b -- c" pop "d" pop end\n'
+         'func w () () in 0 while dup 3 < loop "x" pool pop end\n')
+    _, errs = ranges(t, [
+        (sel(t, '"a\\"b -- c"'), stacks("", "string")),
+        (sel(t, '"a\\"b -- c" pop'), stacks("", "")),
+        (sel(t, '"a\\"'), R_END),
+        (sel(t, '"a\\"b --'), R_END),
+        (sel(t, 'b -- c" pop'), R_START),
+        (sel(t, '-- c" pop "d"'), R_START),
+        (sel(t, 'pop "d"'), stacks("string", "string")),
+        (sel(t, "0 while"), R_END),
+        (sel(t, "0", 0), stacks("", "int")),
+        (sel(t, "dup 3 <"), R_UNKNOWN),
+        (sel(t, '"x"'), R_UNKNOWN),
+        (sel(t, "while dup", 0, "pool"), R_UNKNOWN),
+        (sel(t, "0 while", 0, "pool"), R_UNKNOWN),
+    ])
+    assert b"Semantic error" not in errs, errs
+
+
+@test
+def stack_range_memo():
+    """The memo keeps 256 selections. The next ones are checked each time,
+    and their strings are freed after the reply. The kept ones stay valid."""
+    n = 300
+    t = "func m () () in " + "1 pop " * n + "end\n"
+    cases = []
+    for k in range(n):
+        i = find(t, "1 pop", k)
+        cases.append(((i, i + 1), stacks("", "int")) if k % 2 else ((i, i + 5), stacks("", "")))
+    ranges(t, cases + cases[:5] + cases[-5:] + cases[250:262])
+
+
+@test
+def stack_range_bounds():
+    """The limits of the stack lines of hover apply."""
+    deep = ("func ok () () in " + nest(512, "7 pop") + " end\n"
+            "func bad () () in " + nest(513, "8 pop") + " end\n"
+            "func tall () () in " + "2 " * 100 + "1 " + "pop " * 101 + "end\n"
+            "func noop () () in end\n"
+            "func long () () in " + "noop " * 3000 + "9 pop end\n")
+    _, errs = ranges(deep, [
+        (sel(deep, "7 pop"), stacks("", "")),
+        (sel(deep, "8 pop"), R_UNKNOWN),
+        (sel(deep, "2 " * 64), stacks("", ", ".join(["int"] * 64))),
+        (sel(deep, "2 " * 65), R_UNKNOWN),
+        (sel(deep, "9 pop"), R_UNKNOWN),
+    ])
+    assert b"Semantic error" not in errs, errs
+
+
+@test
+def stack_range_params():
+    """Bad params get -32602. Other requests get a reason."""
+    text = "func f () (int) in 1 2 + end\n"
+    good = {"start": pos(0, 19), "end": pos(0, 24)}
+    bad = [None, {}, [], {"textDocument": {"uri": URI}}, {"range": good},
+           {"textDocument": {}, "range": good}, {"textDocument": {"uri": 5}, "range": good},
+           {"textDocument": {"uri": URI}, "range": {"start": pos(0, 19)}},
+           {"textDocument": {"uri": URI}, "range": {"end": pos(0, 24)}},
+           {"textDocument": {"uri": URI}, "range": [pos(0, 19), pos(0, 24)]},
+           {"textDocument": {"uri": URI}, "range": {"start": pos(-1, 0), "end": pos(0, 24)}},
+           {"textDocument": {"uri": URI}, "range": {"start": pos(0, 19), "end": pos(0, 2147483648)}},
+           {"textDocument": {"uri": URI}, "range": {"start": pos(0.5, 19), "end": pos(0, 24)}},
+           {"textDocument": {"uri": URI}, "range": {"start": pos(0, 24), "end": pos(0, 19)}},
+           {"textDocument": {"uri": URI}, "range": {"start": pos(1, 0), "end": pos(0, 24)}},
+           {"textDocument": {"uri": URI, "version": "1"}, "range": good},
+           {"textDocument": {"uri": URI, "version": 1.5}, "range": good}]
+    chunks = [init(), frame(did_open(text, version=3))]
+    chunks += [frame(req(10 + i, "stack/stackRange", p)) for i, p in enumerate(bad)]
+    want = [ok(1, INIT_RESULT)] + [err(10 + i, -32602) for i in range(len(bad))]
+    cases = [(stack_range(3, pos(0, 19), pos(0, 24)), stacks("", "int")),
+             (stack_range(4, pos(0, 19), pos(0, 24), version=3), stacks("", "int")),
+             (req(5, "stack/stackRange", {"textDocument": {"uri": URI, "version": None}, "range": good}),
+              stacks("", "int")),
+             (stack_range(6, pos(0, 19), pos(0, 24), version=2), {"reason": R_VERSION}),
+             (stack_range(7, pos(0, 19), pos(0, 24), uri="file:///nonexistent/other.stack"), {"reason": R_OPEN}),
+             (stack_range(8, pos(1, 0), pos(1, 0)), {"reason": R_EMPTY}),
+             (stack_range(9, pos(2, 0), pos(3, 0)), {"reason": R_OUTSIDE}),
+             # A character after the end of a line, and a line after the end of
+             # the text.
+             (stack_range(20, pos(0, 19), pos(0, 2147483647)), {"reason": R_END}),
+             (stack_range(21, pos(0, 19), pos(2147483647, 0)), {"reason": R_END}),
+             (stack_range(22, pos(0, 2147483647), pos(5, 0)), {"reason": R_EMPTY})]
+    chunks += [frame(m) for m, _ in cases]
+    want += [ok(m["id"], w) for m, w in cases]
+    expect(chunks, want)
+    expect([frame(stack_range(1, pos(0, 0), pos(0, 0))), frame(INIT)], [err(1, -32002), ok(1, INIT_RESULT)])
+
+
+@test
+def stack_range_changes():
+    """The stacks use the text of the open document, also when it is not
+    saved. A repeated selection gives the same result, and hovers do not
+    change."""
+    srv = Session()
+    srv.send(req(1, "initialize", {"capabilities": {}}))
+    assert srv.read() == ok(1, INIT_RESULT)
+    texts = [('func f () () in 1 "s" pop pop end\n', "int"),
+             ('func f () () in true "s" pop pop end\n', "bool"),
+             ('func f () () in 1 true + "s" pop pop end\n', None)]
+    k = 10
+    for v, (text, type) in enumerate(texts):
+        srv.send(did_open(text) if v == 0 else did_change(text, version=v + 1))
+        i, j = sel(text, '"s" pop')
+        lit = find(text, '"s"')
+        want = {"reason": R_UNKNOWN} if type is None else stacks(type, type)
+        hov = None if type is None else hover_result(*eff(None, type, type + ", string"), position(text, lit),
+                                                     position(text, lit + 3), False)
+        for _ in range(2):
+            srv.send(stack_range(k, position(text, i), position(text, j), version=v + 1))
+            assert srv.read() == ok(k, want), (text, k)
+            srv.send(hover(k + 1, position(text, lit)))
+            assert srv.read() == ok(k + 1, hov), (text, k)
+            k += 2
+        # A request for an older version gets a reason.
+        if v > 0:
+            srv.send(stack_range(k, position(text, i), position(text, j), version=v))
+            assert srv.read() == ok(k, {"reason": R_VERSION})
+            k += 1
+    srv.send(did_change('func f () () in 1 2 + pop end\nfunc g () () in 3 pop', version=9))
+    srv.send(stack_range(k, pos(0, 16), pos(0, 21)))
+    assert srv.read() == ok(k, stacks("", "int"))
+    # The func with a syntax error is not in the analysis.
+    srv.send(stack_range(k + 1, pos(1, 16), pos(1, 21)))
+    assert srv.read() == ok(k + 1, {"reason": R_FUNC})
+    srv.close()
+
+
 def main():
     failed = 0
     for fn in TESTS:

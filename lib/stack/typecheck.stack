@@ -15,15 +15,16 @@ data stack_context_symbol (int kind, ptr symbol)
 -- The type of a match binding: pos is the position of the binding.
 data stack_context_bind (int pos, string type)
 
--- The stack types around the expressions at the position pos, for an
--- editor. The preprocessor gives each expression of a constant the position
--- of the name of the constant. before is the stack before the first of these
--- expressions and after is the stack after the last. Each is a copy
--- (ptr to array<string>), or ptr.null when the checker does not get to it
--- without an error. big is true when a stack at pos has more than
+-- The stack types around the expressions from the position pos to the
+-- position stop, for an editor. A hover uses stop = pos. The preprocessor
+-- gives each expression of a constant the position of the name of the
+-- constant. before is the stack before the first expression at pos and after
+-- is the stack after the last expression at stop. Each is a copy (ptr to
+-- array<string>), or ptr.null when the checker does not get to it without an
+-- error. big is true when a stack at pos or stop has more than
 -- STACK_TRACE_ITEMS_MAX items. Then it is not copied and the editor shows no
 -- stacks.
-data stack_trace (int pos, ptr before, ptr after, bool big)
+data stack_trace (int pos, int stop, ptr before, ptr after, bool big)
 
 const STACK_TRACE_ITEMS_MAX 64
 
@@ -1156,22 +1157,23 @@ func stack_trace.copy (stack_trace, array) (ptr) in -- t, stack
     end
 end
 
--- Check expr and copy the stack around the expressions at the position of
--- ctx.trace. The body of a while is checked one time, so its stack is the
--- stack of the first iteration. A while with an error clears the stacks that
--- were copied in it. A copy has at most STACK_TRACE_ITEMS_MAX items, so each
--- expression at the position copies a bounded stack.
+-- Check expr and copy the stack before the first expression at the
+-- position ctx.trace.pos and after the last expression at ctx.trace.stop.
+-- The body of a while is checked one time, so its stack is the stack of the
+-- first iteration. A while with an error clears the stacks that were copied
+-- in it. A copy has at most STACK_TRACE_ITEMS_MAX items, so each expression
+-- at a position copies a bounded stack.
 func stack_context.typecheck.expr.trace (stack_context, array, stack_ast_expr) () in -- ctx, stack, expr
     match ctx stack expr in
         ctx stack_context.trace stack_trace.* match t in
-            expr stack_ast_expr.pos t stack_trace.pos =
+            expr stack_ast_expr.pos match p in p t stack_trace.pos = p t stack_trace.stop = end
             t stack_trace.before ptr.null ptr.= not t stack_trace.big or
-            match hit seen in
-                hit seen not and ctx stack_context.ok and if
+            match first last seen in
+                first seen not and ctx stack_context.ok and if
                     t t stack stack_trace.copy stack_trace.before.set
                 fi
                 ctx stack expr stack_context.typecheck.expr
-                hit if
+                last if
                     t stack_trace.after ptr.null ptr.= not if t stack_trace.after array.* stack_context.array.free fi
                     t ctx stack_context.ok if t stack stack_trace.copy else ptr.null fi stack_trace.after.set
                 fi
