@@ -90,8 +90,23 @@
     stack.lsp.enable = true;
     stack.lsp.stackRange.key = null;
   };
+  ghost = eval {
+    stack.lsp.enable = true;
+    stack.lsp.stackRange.ghost.enable = true;
+  };
+  ghostNoKey = eval {
+    stack.lsp.enable = true;
+    stack.lsp.stackRange.key = null;
+    stack.lsp.stackRange.ghost.enable = true;
+  };
+  ghostNoLsp = eval {
+    stack.lsp.package = noPackage;
+    stack.lsp.stackRange.ghost.enable = true;
+  };
   rangeFile = "lua/stackls/range.lua";
+  ghostFile = "lua/stackls/ghost.lua";
   rangeSetup = key: ''require("stackls.range").setup({ key = "${key}" })'';
+  ghostSetup = ''require("stackls.ghost").setup({})'';
   directServer = eval {
     stack.lsp.enable = true;
     lsp.servers.stackls.config.root_markers = [".git"];
@@ -130,6 +145,25 @@
       !(hasAttr rangeFile noRange.extraFiles)
       && !(contains "stackls.range" noRange.content)
       && hasStackls noRange;
+    "ghost: off by default" =
+      !lspDefaults.stack.lsp.stackRange.ghost.enable
+      && !(hasAttr ghostFile lspDefaults.extraFiles)
+      && !(contains "stackls.ghost" lspDefaults.content);
+    "ghost: lua/stackls/ghost.lua is the bundled file" =
+      toString ghost.extraFiles.${ghostFile}.source
+      == "${stack.outPath}/editors/neovim/lua/stackls/ghost.lua";
+    "ghost: init.lua sets up the hints and keeps visual K" =
+      contains ghostSetup ghost.content
+      && contains (rangeSetup "K") ghost.content
+      && hasAttr rangeFile ghost.extraFiles;
+    "ghost: no Nixvim keymaps" = noKeymaps ghost;
+    "ghost: works with stackRange.key null" =
+      contains ghostSetup ghostNoKey.content
+      && hasAttr ghostFile ghostNoKey.extraFiles
+      && hasAttr rangeFile ghostNoKey.extraFiles
+      && !(contains ''require("stackls.range").setup'' ghostNoKey.content)
+      && noKeymaps ghostNoKey;
+    "ghost: no effect without stack.lsp.enable" = sameAsBaseline ghostNoLsp;
     "lsp: server is not put on PATH" = lspDefaults.extraPackages == baseline.extraPackages;
 
     "example: syntax, lsp and root_markers" =

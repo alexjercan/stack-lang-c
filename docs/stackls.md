@@ -357,6 +357,9 @@ Options:
 - `stack.lsp.stackRange.key` (default `"K"`): the visual mode key that
   shows the stack types of the selection (see
   [Stacks of a selection](#stacks-of-a-selection)). `null` adds no mapping.
+- `stack.lsp.stackRange.ghost.enable` (default `false`): dim stack hints at
+  the end of the line (see [Ghost stack hints](#ghost-stack-hints)). It does
+  not depend on `stack.lsp.stackRange.key`, also when the key is `null`.
 
 Each of the two features also maps `*.stack` to the filetype `stack`. If
 both are `false`, the module changes nothing.
@@ -464,3 +467,58 @@ after:  (ptr, box, int)
 - A reply is ignored when the buffer changed, when it is not the current
   buffer, when the client detached from the buffer, or when a newer request
   was sent.
+
+### Ghost stack hints
+
+With `stack.lsp.stackRange.ghost.enable = true`, the module shows the stacks
+of `stack/stackRange` as dim virtual text at the end of a line, in buffers
+where `stackls` attaches:
+
+```
+    dup 1 +                -- (int) -> (int, int)
+```
+
+The code is `editors/neovim/lua/stackls/ghost.lua`. Without Nixvim, call
+`require("stackls.ghost").setup({})`. The options are `delay` (ms, default
+`300`) and `timeout` (ms, default `10000`).
+
+- Normal mode asks for the whole current line. A blank line sends nothing.
+- Characterwise (`v`) and linewise (`V`) visual mode ask for the selection,
+  with the same range as the visual key. The hint is at the end of the last
+  selected line.
+- The request goes after a pause of `delay` ms without a change. At most
+  one request waits for a reply. When the pause of a state ends while a
+  request waits, that state is sent at the reply, but only if it is still
+  the current state. A newer state always waits its whole pause.
+- After `timeout` ms without a reply, the module cancels the request
+  (`$/cancelRequest`), frees the slot and sends a state that waits, without
+  a key from you. It does not ask again for the state of the cancelled
+  request. A late reply is ignored.
+- When `stackls` detaches from a buffer, the module cancels the request of
+  that buffer and client and forgets its replies. After a new attach, the
+  same line or selection is asked again, and a reply from before the
+  detach is ignored.
+- The hint goes away at once when the line, the selection, the text, the
+  mode, the buffer or the window changes, and when `stackls` detaches.
+  Moves in the same line in normal mode keep the hint and send nothing.
+- A reply is shown only when the window, buffer, text version, mode,
+  selection and client are the same as for the request.
+- Blockwise visual mode, insert mode and other modes, a reason of the
+  server (for example for `true if`), errors and a server without
+  `stack/stackRange` show nothing and give no message. After `-32601` the
+  module sends no more requests to that client.
+- The hint is an extmark, not text of the buffer. The highlight group is
+  `StackRangeGhost` (default: a link to `Comment`).
+- The module adds no mappings. Normal `K` and the visual key do not change,
+  and a ghost request does not stop or hide the popup of the visual key.
+
+Limitations:
+
+- The module does not ask again while the window, the line or selection
+  and the text stay the same. A change of an imported file does not update
+  the hint until one of them changes.
+- The stacks of a whole line are of its expressions. A line that is not
+  whole expressions, for example `true if` of a multi-line `if`, shows
+  nothing.
+- On Neovim without `nvim__ns_set`, the hint shows in each window of the
+  buffer.

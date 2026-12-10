@@ -155,6 +155,45 @@ M.show = function(lines)
   vim.lsp.util.open_floating_preview(lines, "", { focus_id = M.focus_id, focus = false })
 end
 
+--- The first stackls client of `buf`, or nil.
+function M.client(buf)
+  return vim.lsp.get_clients({ bufnr = buf, name = M.client_name })[1]
+end
+
+--- The params of the request for `range` of `buf`, with the version of the
+--- buffer.
+function M.params(buf, range)
+  return {
+    textDocument = {
+      uri = vim.uri_from_bufnr(buf),
+      version = vim.lsp.util.buf_versions[buf],
+    },
+    range = range,
+  }
+end
+
+local function getter(buf)
+  return function(lnum)
+    return vim.api.nvim_buf_get_lines(buf, lnum - 1, lnum, false)[1] or ""
+  end
+end
+
+--- The LSP range of the whole line `lnum` (1-based) of `buf`.
+function M.line_range(buf, lnum)
+  local p = { lnum = lnum, col = 1 }
+  return (M.range("V", p, p, vim.o.selection, getter(buf)))
+end
+
+--- The LSP range of the visual selection of the current window, which shows
+--- `buf`, in visual mode `mode` ("v", "V" or "\22"), or nil and a reason.
+--- Call it in visual mode: getpos("v") is the other end of the selection.
+function M.visual_range(buf, mode)
+  local v, cur = vim.fn.getpos("v"), vim.fn.getcurpos()
+  local a = { lnum = v[2], col = v[3] }
+  local b = { lnum = cur[2], col = cur[3] }
+  return M.range(mode, a, b, vim.o.selection, getter(buf))
+end
+
 -- The latest request. A reply of an older request is ignored.
 local latest = 0
 -- The buffer and the client of the latest request.
@@ -173,7 +212,7 @@ end
 --- ignored when a newer request was sent, the buffer changed, it is not
 --- the current buffer any more, or the client detached from it.
 function M.request(buf, range)
-  local client = vim.lsp.get_clients({ bufnr = buf, name = M.client_name })[1]
+  local client = M.client(buf)
   if client == nil then
     notify(M.messages.no_client)
     return
@@ -182,13 +221,7 @@ function M.request(buf, range)
   latest_buf, latest_client = buf, client.id
   local token, client_id = latest, client.id
   local tick = vim.api.nvim_buf_get_changedtick(buf)
-  local params = {
-    textDocument = {
-      uri = vim.uri_from_bufnr(buf),
-      version = vim.lsp.util.buf_versions[buf],
-    },
-    range = range,
-  }
+  local params = M.params(buf, range)
   local function stale()
     return token ~= latest
       or not vim.api.nvim_buf_is_valid(buf)
@@ -225,14 +258,8 @@ end
 --- window, leaves visual mode and sends the request.
 function M.visual()
   local buf = vim.api.nvim_get_current_buf()
-  local mode = vim.fn.mode()
-  local v, cur = vim.fn.getpos("v"), vim.fn.getcurpos()
-  local a = { lnum = v[2], col = v[3] }
-  local b = { lnum = cur[2], col = cur[3] }
+  local range, reason = M.visual_range(buf, vim.fn.mode())
   vim.cmd("normal! " .. vim.keycode("<Esc>"))
-  local range, reason = M.range(mode, a, b, vim.o.selection, function(lnum)
-    return vim.api.nvim_buf_get_lines(buf, lnum - 1, lnum, false)[1] or ""
-  end)
   if range == nil then
     notify(reason)
     return

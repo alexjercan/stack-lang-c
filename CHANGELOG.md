@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - @alexjercan Added the stack types before and after an expression to the hover of `stackls`
 - @alexjercan Added the custom request `stack/stackRange` to `stackls`: the stack types before and after a selection
 - @alexjercan Added visual mode `K` to the Nixvim module: the stack types of the selection from `stack/stackRange` (`stack.lsp.stackRange.key`)
+- @alexjercan Added ghost stack hints to the Nixvim module: dim virtual text with the stack types of the current line or selection from `stack/stackRange` (`stack.lsp.stackRange.ghost.enable`, default off)
 - @alexjercan Added `slc -c` to stop after `fasm` and write an object file (default `NAME.o` for `NAME.stack`)
 
 ### Changed

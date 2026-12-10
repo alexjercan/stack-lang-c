@@ -31,12 +31,14 @@ The tests use `path:` of the repository, so untracked files are included.
 Set `STACK` to use another reference of this flake.
 
 `syntax` checks only `syntax/stack.vim` with the `nvim` of `PATH` (or
-`NVIM_BIN`). `range` checks visual `K` (`lua/stackls/range.lua`) with a mock
-`stackls` in the same Neovim. They build nothing:
+`NVIM_BIN`). `range` checks visual `K` (`lua/stackls/range.lua`) and `ghost`
+checks the ghost stack hints (`lua/stackls/ghost.lua`) with a mock `stackls`
+in the same Neovim. They build nothing:
 
 ```fish
 tests/nixvim/run.sh syntax
 tests/nixvim/run.sh range
+tests/nixvim/run.sh ghost
 ```
 
 ## Build programs

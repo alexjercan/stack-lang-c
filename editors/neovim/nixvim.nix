@@ -71,6 +71,14 @@ in {
           set another key or `null` (no mapping) to keep a global one.
         '';
       };
+
+      stackRange.ghost.enable = mkEnableOption ''
+        ghost stack hints: after a short pause, dim virtual text
+        `-- (before) -> (after)` at the end of the current line (normal
+        mode) or of the last line of a characterwise or linewise visual
+        selection, from `stack/stackRange` of `stackls`. It adds no
+        mappings and does not depend on `stack.lsp.stackRange.key`
+      '';
     };
   };
 
@@ -97,10 +105,22 @@ in {
       };
     })
 
-    (mkIf (cfg.lsp.enable && cfg.lsp.stackRange.key != null) {
+    # range.lua has the request and the range helpers of the visual key and
+    # of the ghost hints.
+    (mkIf (cfg.lsp.enable && (cfg.lsp.stackRange.key != null || cfg.lsp.stackRange.ghost.enable)) {
       extraFiles."lua/stackls/range.lua".source = ./lua/stackls/range.lua;
+    })
+
+    (mkIf (cfg.lsp.enable && cfg.lsp.stackRange.key != null) {
       extraConfigLua = ''
         require("stackls.range").setup({ key = ${builtins.toJSON cfg.lsp.stackRange.key} })
+      '';
+    })
+
+    (mkIf (cfg.lsp.enable && cfg.lsp.stackRange.ghost.enable) {
+      extraFiles."lua/stackls/ghost.lua".source = ./lua/stackls/ghost.lua;
+      extraConfigLua = ''
+        require("stackls.ghost").setup({})
       '';
     })
   ];

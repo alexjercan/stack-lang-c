@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Tests nixvimModules.default with Nixvim.
 #
-#   tests/nixvim/run.sh [eval|headless|syntax|range|all]
+#   tests/nixvim/run.sh [eval|headless|syntax|range|ghost|all]
 #
 #   eval      evaluate the module in some configurations; builds nothing
 #   syntax    check syntax/stack.vim with the nvim of PATH (or NVIM_BIN);
 #             builds nothing
 #   range     check lua/stackls/range.lua (visual K) with a mock stackls and
 #             the nvim of PATH (or NVIM_BIN); builds nothing
+#   ghost     check lua/stackls/ghost.lua (ghost stack hints) with a mock
+#             stackls and the nvim of PATH (or NVIM_BIN); builds nothing
 #   headless  build Neovim with the module and check filetype, syntax,
 #             hover and visual K with stackls; builds the default package
 #
@@ -62,19 +64,28 @@ run_range() {
   echo "range: ok"
 }
 
+run_ghost() {
+  timeout 60 "${NVIM_BIN:-nvim}" --clean --headless -n -i NONE \
+    --cmd "set runtimepath^=$repo/editors/neovim" \
+    -c "luafile $here/ghost.lua"
+  echo "ghost: ok"
+}
+
 case $mode in
 eval) run_eval ;;
 headless) run_headless ;;
 syntax) run_syntax ;;
 range) run_range ;;
+ghost) run_ghost ;;
 all)
   run_eval
   run_syntax
   run_range
+  run_ghost
   run_headless
   ;;
 *)
-  echo "usage: $0 [eval|headless|syntax|range|all]" >&2
+  echo "usage: $0 [eval|headless|syntax|range|ghost|all]" >&2
   exit 2
   ;;
 esac
