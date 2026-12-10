@@ -111,9 +111,49 @@ Hover (`textDocument/hover`):
   `name: type` from the type checker of `slc`. They get `null` when the
   checker gives no type: an error before the binding in the `func`, a
   binding in a `const`, or a name with two definitions.
-- These positions get `null`: literals, keywords, comments, type variables,
-  names that do not resolve, and documents that are not open. A bound name
-  that is also a constant is the constant, as in `slc`.
+- A name or a literal in the body of a `func` also shows the types on the
+  stack before and after it, from the type checker of `slc`. They are two
+  comment lines after the code, from the bottom of the stack to the top (the
+  top is on the right):
+
+  ```stack
+  func + (int, int) (int)
+  -- before: (string, int, int)
+  -- after: (string, int)
+  ```
+
+  A literal shows only these lines. A constant, a data helper such as `T.f`
+  and a special name such as `__line__` expand to other expressions; the
+  lines show the stack before the first and after the last of them. In a
+  `while`, the lines show the stack of each iteration. In an `if`, they show
+  the stack of that branch.
+- The lines are not shown when the stack is not known: after an error that
+  comes before the expression in the `func` (the first error stops all the
+  lines after it), at an expression that has an error, in a `while` that has
+  an error, in a `func` that the checker does not check (for example a name
+  with two definitions or a cycle of constants), at a constant without
+  expressions, and in a `const`. Then the hover is as without the lines. The
+  checks write no errors.
+- The checker does not check a `func` body that is too deep or too much
+  work: more than 512 nested blocks and constant uses, or more than 65536
+  work. A constant adds the depth of its body at each use, and each use in a
+  chain of constants counts one. The work counts each expression that the
+  expansion of the constants visits, also each use of a constant without
+  expressions and each binding of a `match`, and a call as the number of its
+  results. The server measures
+  the body before it copies or checks it. Then the hover is as without the
+  lines, and the bindings in the body get no type.
+- The stack lines need a smaller body: at most 2048 work and arguments of
+  the `func`. A larger body gets no lines, but its bindings keep their types.
+  A stack with more than 64 items is not copied and gets no lines.
+- For a hover at a new position, the server checks the body of the `func`
+  again and keeps only the two stacks at that position. It keeps the lines,
+  or that there are none, for at most 256 positions and 1 MiB of lines for
+  each analysis. A change of the document starts a new analysis.
+- These positions get `null`: keywords, comments, type variables, names
+  that do not resolve, literals without stack lines, and documents that are
+  not open. A bound name that is also a constant is the constant, as in
+  `slc`.
 - Bad `params` get `-32602`.
 - Imports resolve as in `slc`: `name.stack` relative to the directory where
   the server runs, then `$STACK_HOME/lib/name.stack`.
@@ -190,6 +230,9 @@ Formatting (`textDocument/formatting`) uses the rules of `slc fmt` (see
   5 MB. For a file that imports the compiler (`stackls.stack`) the first hover
   adds about 620 MB and each hover after a change about 50 MB. Restart the
   server to give the memory back.
+- The measurements above are for hovers without stack lines. A hover with
+  stack lines also checks the body of its `func` again at each new position,
+  so it uses more time and cells.
 - The server reads an import that is not open from disk at each analysis.
   It does not watch files, so a change on disk is seen at the next analysis.
 - Imports resolve from the directory where the editor starts the server.

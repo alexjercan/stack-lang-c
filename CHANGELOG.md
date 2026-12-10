@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - @alexjercan Added `slc check FILE` and `slc dump lexer|parser|preprocessor FILE`
 - @alexjercan Added `slc fmt [--check] FILE...`
 - @alexjercan Added document formatting to `stackls`, with the rules of `slc fmt`
+- @alexjercan Added the stack types before and after an expression to the hover of `stackls`
 - @alexjercan Added `slc -c` to stop after `fasm` and write an object file (default `NAME.o` for `NAME.stack`)
 
 ### Changed

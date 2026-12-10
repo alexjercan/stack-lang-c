@@ -15,10 +15,24 @@ data stack_context_symbol (int kind, ptr symbol)
 -- The type of a match binding: pos is the position of the binding.
 data stack_context_bind (int pos, string type)
 
+-- The stack types around the expressions at the position pos, for an
+-- editor. The preprocessor gives each expression of a constant the position
+-- of the name of the constant. before is the stack before the first of these
+-- expressions and after is the stack after the last. Each is a copy
+-- (ptr to array<string>), or ptr.null when the checker does not get to it
+-- without an error. big is true when a stack at pos has more than
+-- STACK_TRACE_ITEMS_MAX items. Then it is not copied and the editor shows no
+-- stacks.
+data stack_trace (int pos, ptr before, ptr after, bool big)
+
+const STACK_TRACE_ITEMS_MAX 64
+
 -- When quiet is true, the checker writes no diagnostics and, while ok is
 -- true, appends the types of the match bindings to binds
--- (array<stack_context_bind>). The compiler uses quiet false.
-data stack_context (array symbols, bool ok, bool quiet, ptr binds)
+-- (array<stack_context_bind>) when binds is not ptr.null. trace is a
+-- stack_trace to fill, or ptr.null. The compiler uses quiet false and no
+-- trace.
+data stack_context (array symbols, bool ok, bool quiet, ptr binds, ptr trace)
 
 func stack_context.init.base () (stack_context) in
     stack_context_symbol.sizeof array.init.with_sz -- symbols
@@ -387,7 +401,7 @@ func stack_context.init.base () (stack_context) in
 
     dup stack_context.init.base.float
 
-    true false ptr.null stack_context.init
+    true false ptr.null ptr.null stack_context.init
 end
 
 func stack_context.types.1 (string) (array) in -- type
@@ -684,11 +698,16 @@ end
 
 func stack_context.typecheck.infer.showf (stack_context, stack_ast_node, array, array) () in -- ctx, func, stack, stack'
     match ctx node stack stack' in
-        ctx node
-        "func " node stack_ast_node.value string.concat " has non matching args, expected (" string.concat
-        stack' array.string.show string.concat ") but got (" string.concat
-        stack array.string.show string.concat ")\n" string.concat
-        stack_context.showf
+        -- A quiet check does not show the stacks.
+        ctx stack_context.quiet if
+            ctx false stack_context.ok.set
+        else
+            ctx node
+            "func " node stack_ast_node.value string.concat " has non matching args, expected (" string.concat
+            stack' array.string.show string.concat ") but got (" string.concat
+            stack array.string.show string.concat ")\n" string.concat
+            stack_context.showf
+        fi
     end
 end
 
@@ -798,10 +817,15 @@ end
 
 func stack_context.typecheck.branch.showf (stack_context, stack_ast_cond, array, array) () in -- ctx, cond, lhs, rhs
     match ctx cond lhs rhs in
-        ctx cond stack_ast_cond.cond
-        "stack mismatch lhs execution (..., " lhs array.string.show string.concat
-        ") rhs execution (..., " string.concat rhs array.string.show string.concat ")\n" string.concat
-        stack_context.showf
+        -- A quiet check does not show the stacks.
+        ctx stack_context.quiet if
+            ctx false stack_context.ok.set
+        else
+            ctx cond stack_ast_cond.cond
+            "stack mismatch lhs execution (..., " lhs array.string.show string.concat
+            ") rhs execution (..., " string.concat rhs array.string.show string.concat ")\n" string.concat
+            stack_context.showf
+        fi
     end
 end
 
@@ -855,11 +879,16 @@ end
 
 func stack_context.typecheck.match.showf (stack_context, stack_ast_match, array) () in -- ctx, match, stack
     match ctx m stack in
-        ctx m stack_ast_match.node
-        "match tried to bind to many items, expected (" m stack_ast_match.binds stack_params.node_to_string
-        array.string.show string.concat ") but got (" string.concat stack array.string.show string.concat
-        ")\n" string.concat
-        stack_context.showf
+        -- A quiet check does not show the stacks.
+        ctx stack_context.quiet if
+            ctx false stack_context.ok.set
+        else
+            ctx m stack_ast_match.node
+            "match tried to bind to many items, expected (" m stack_ast_match.binds stack_params.node_to_string
+            array.string.show string.concat ") but got (" string.concat stack array.string.show string.concat
+            ")\n" string.concat
+            stack_context.showf
+        fi
     end
 end
 
@@ -957,8 +986,10 @@ func stack_context.typecheck.expr.match (stack_context, array, stack_ast_match) 
         node stack_ast_match.binds array.count stack array.count > if
             ctx node stack stack_context.typecheck.match.showf
         else ctx stack node stack_ast_match.binds stack_context.typecheck.match.init if
-            ctx stack_context.quiet ctx stack_context.ok and if
-                ctx node stack_ast_match.binds stack_context.typecheck.match.capture
+            ctx stack_context.quiet if
+                ctx stack_context.ok ctx stack_context.binds ptr.null ptr.= not and if
+                    ctx node stack_ast_match.binds stack_context.typecheck.match.capture
+                fi
             fi
             ctx stack node stack_ast_match.exprs stack_context.typecheck.exprs
             ctx node stack_ast_match.binds stack_context.typecheck.match.clear
@@ -977,10 +1008,15 @@ end
 
 func stack_context.typecheck.while.showf (stack_context, stack_ast_while, array, array) () in -- ctx, while, body, input
     match ctx w body input in
-        ctx w stack_ast_while.node
-        "stack mismatch while expects (..., " input array.string.show string.concat
-        ") but pool gives (..., " string.concat body array.string.show string.concat ")\n" string.concat
-        stack_context.showf
+        -- A quiet check does not show the stacks.
+        ctx stack_context.quiet if
+            ctx false stack_context.ok.set
+        else
+            ctx w stack_ast_while.node
+            "stack mismatch while expects (..., " input array.string.show string.concat
+            ") but pool gives (..., " string.concat body array.string.show string.concat ")\n" string.concat
+            stack_context.showf
+        fi
     end
 end
 func stack_context.typecheck.expr.while.has_boolean.showf (stack_context, stack_ast_while, array) () in -- ctx, while, stack
@@ -1079,23 +1115,105 @@ func stack_context.typecheck.expr (stack_context, array, stack_ast_expr) () in -
     fi fi fi fi fi fi fi fi -- ()
 end
 
+-- The position of the token of expr.
+func stack_ast_expr.pos (stack_ast_expr) (int) in
+    match expr in
+        expr stack_ast_expr.kind match kind in
+            kind STACK_AST_EXPR_COND = if
+                expr stack_ast_expr.expr stack_ast_cond.* stack_ast_cond.cond
+            else kind STACK_AST_EXPR_MATCH = if
+                expr stack_ast_expr.expr stack_ast_match.* stack_ast_match.node
+            else kind STACK_AST_EXPR_WHILE = if
+                expr stack_ast_expr.expr stack_ast_while.* stack_ast_while.node
+            else
+                expr stack_ast_expr.expr stack_ast_node.*
+            fi fi fi
+            stack_ast_node.pos 0 +
+        end
+    end
+end
+
+-- Free the stacks of a trace.
+func stack_trace.clear (stack_trace) () in
+    match t in
+        t stack_trace.before ptr.null ptr.= not if t stack_trace.before array.* stack_context.array.free fi
+        t stack_trace.after ptr.null ptr.= not if t stack_trace.after array.* stack_context.array.free fi
+        t ptr.null stack_trace.before.set
+        t ptr.null stack_trace.after.set
+        t false stack_trace.big.set
+    end
+end
+
+-- A copy of stack for t, or ptr.null when it is too big for t.
+func stack_trace.copy (stack_trace, array) (ptr) in -- t, stack
+    match t stack in
+        stack array.count STACK_TRACE_ITEMS_MAX > if
+            t true stack_trace.big.set
+            ptr.null
+        else
+            stack array.copy unwrap array.&
+        fi
+    end
+end
+
+-- Check expr and copy the stack around the expressions at the position of
+-- ctx.trace. The body of a while is checked one time, so its stack is the
+-- stack of the first iteration. A while with an error clears the stacks that
+-- were copied in it. A copy has at most STACK_TRACE_ITEMS_MAX items, so each
+-- expression at the position copies a bounded stack.
+func stack_context.typecheck.expr.trace (stack_context, array, stack_ast_expr) () in -- ctx, stack, expr
+    match ctx stack expr in
+        ctx stack_context.trace stack_trace.* match t in
+            expr stack_ast_expr.pos t stack_trace.pos =
+            t stack_trace.before ptr.null ptr.= not t stack_trace.big or
+            match hit seen in
+                hit seen not and ctx stack_context.ok and if
+                    t t stack stack_trace.copy stack_trace.before.set
+                fi
+                ctx stack expr stack_context.typecheck.expr
+                hit if
+                    t stack_trace.after ptr.null ptr.= not if t stack_trace.after array.* stack_context.array.free fi
+                    t ctx stack_context.ok if t stack stack_trace.copy else ptr.null fi stack_trace.after.set
+                fi
+                expr stack_ast_expr.kind STACK_AST_EXPR_WHILE = ctx stack_context.ok not and seen not and if
+                    t stack_trace.clear
+                fi
+            end
+        end
+    end
+end
+
+-- The compiler has no trace, so it checks each expression as before.
 func stack_context.typecheck.exprs (stack_context, array, array) () in -- ctx, stack, exprs
     match ctx stack exprs in
-        0 while dup exprs array.count < loop
-            ctx stack 2 pick int.* exprs swp array.get unwrap stack_ast_expr.* stack_context.typecheck.expr
-            1 +
-        pool
-        pop
+        ctx stack_context.trace ptr.null ptr.= if
+            0 while dup exprs array.count < loop
+                ctx stack 2 pick int.* exprs swp array.get unwrap stack_ast_expr.* stack_context.typecheck.expr
+                1 +
+            pool
+            pop
+        else
+            0 while dup exprs array.count < loop
+                ctx stack 2 pick int.* exprs swp array.get unwrap stack_ast_expr.* stack_context.typecheck.expr.trace
+                1 +
+            pool
+            pop
+        fi
     end
 end
 
 func stack_context.typecheck.rets.showf (stack_context, stack_ast_func, array, array) () in -- ctx, func, stack, stack'
     match ctx f stack stack' in
-        ctx f stack_ast_func.name
-        "func " f stack_ast_func.name stack_ast_node.value string.concat " has non matching return, expected (" string.concat
-        stack' array.string.show string.concat ") but got (" string.concat stack array.string.show string.concat
-        ")\n" string.concat
-        stack_context.showf
+        -- A quiet check does not show the stacks.
+        ctx stack_context.quiet if
+            ctx false stack_context.ok.set
+        else
+            ctx f stack_ast_func.name
+            "func " f stack_ast_func.name stack_ast_node.value string.concat " has non matching return, expected (" string.concat
+            stack' array.string.show string.concat ") but got (" string.concat stack array.string.show string.concat
+            ")\n" string.concat
+            stack_context.showf
+        fi
     end
 end
 

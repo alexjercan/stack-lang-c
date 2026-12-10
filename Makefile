@@ -47,7 +47,7 @@ endif
 stackls: $(STACKLS_DEPS)
 	mkdir -p $(OUTDIR)
 	STACK_HOME=. $(SLC) stackls.$(EXT) --assembler > $(OUTDIR)/stackls.asm
-	fasm $(OUTDIR)/stackls.asm $(OUTDIR)/stackls.o
+	fasm -m 65536 $(OUTDIR)/stackls.asm $(OUTDIR)/stackls.o
 	ld $(OUTDIR)/stackls.o -o $(OUTDIR)/stackls
 
 test-lsp: stackls

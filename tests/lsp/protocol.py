@@ -433,22 +433,25 @@ def hover_builtins():
             '    true if 3 else 4 fi int.sizeof +\n'
             'end\n')
     hovers(text, [
-        ("+", 0, 0, builtin("+")),
-        ("dup", 0, 0, builtin("dup")),
-        ("dup", 0, 2, builtin("dup")),
+        ("+", 0, 0, eff(builtin("+"), "int, int", "int")),
+        ("dup", 0, 0, eff(builtin("dup"), "int", "int, int")),
+        ("dup", 0, 2, eff(builtin("dup"), "int", "int, int")),
         ("dup", 0, 3, None),
-        ("pop", 0, 1, builtin("pop")),
-        ("dup", 1, 0, None),
+        ("pop", 0, 1, eff(builtin("pop"), "int, int", "int")),
+        ('"dup"', 0, 1, eff(None, "int", "int, string")),
         ("dup", 2, 0, None),
-        ("1", 0, 0, None),
-        ("true", 0, 0, None),
+        ("1", 0, 0, eff(None, "", "int")),
+        ("true", 0, 0, eff(None, "int, string", "int, string, bool")),
+        ("3", 0, 0, eff(None, "int, string", "int, string, int")),
+        ("4", 0, 0, eff(None, "int, string", "int, string, int")),
         ("if", 0, 0, None),
         ("fi", 0, 0, None),
         ("func", 0, 0, None),
         ("end", 0, 0, None),
         ("int", 0, 0, ("data int", BUILTIN_DATA)),
         ("main", 0, 0, ("func main () (int)", "")),
-        ("int.sizeof", 0, 4, ("int.sizeof () (int)", "int size")),
+        ("int.sizeof", 0, 4, eff(("int.sizeof () (int)", "int size"), "int, string, int", "int, string, int, int")),
+        ("+", 1, 0, eff(builtin("+"), "int, string, int, int", "int, string, int")),
         ("    1", 0, 1, None),
     ])
 
@@ -471,22 +474,23 @@ def hover_declarations():
         ("a,", 0, 0, None),
         ("ptr", 0, 2, ("data ptr", BUILTIN_DATA)),
         ("N", 0, 0, ("const N 3", "")),
-        ("N", 1, 0, ("const N 3", "")),
+        ("N", 1, 0, eff(("const N 3", ""), "", "int")),
         ("pair.first", 0, 0, ("func pair.first (pair) (int)", "")),
         ("pair)", 0, 0, ("data pair (int a, ptr b)", "")),
+        # The call of pair.first has an error: it and the names after it get no stack lines.
         ("pair.first", 1, 3, ("func pair.first (pair) (int)", "")),
         ("swap2", 0, 0, ("func swap2 (a, b) (b, a)", "")),
         ("a, b)", 0, 0, None),
         ("swap2", 1, 0, ("func swap2 (a, b) (b, a)", "")),
-        ("swp", 0, 0, builtin("swp")),
+        ("swp", 0, 0, eff(builtin("swp"), "a, b", "b, a")),
     ])
 
 
 @test
 def hover_generated():
     hovers(DECLS, [
-        ("pair.a", 0, 0, ("pair.a (pair) (int)", "pair.a getter")),
-        ("pair.sizeof", 0, 0, ("pair.sizeof () (int)", "pair size")),
+        ("pair.a", 0, 0, eff(("pair.a (pair) (int)", "pair.a getter"), "pair", "int")),
+        ("pair.sizeof", 0, 0, eff(("pair.sizeof () (int)", "pair size"), "int", "int, int")),
         ("pair.b.offset", 0, 0, ("pair.b.offset () (int)", "pair.b offset")),
         ("pair.init", 0, 0, ("pair.init (int, ptr) (pair)",
                              "pair constructor")),
@@ -497,7 +501,7 @@ def hover_generated():
     ])
     text = 'data inner (int x)\ndata outer (inner i, int n)\nfunc f (outer) (inner) in outer.i end\n'
     hovers(text, [
-        ("outer.i", 0, 0, ("outer.i (outer) (inner)", "outer.i getter")),
+        ("outer.i", 0, 0, eff(("outer.i (outer) (inner)", "outer.i getter"), "outer", "inner")),
         ("inner i", 0, 0, ("data inner (int x)", "")),
         ("inner)", 0, 0, ("data inner (int x)", "")),
     ])
@@ -548,39 +552,46 @@ def bind(name, type):
     return ("%s: %s" % (name, type), "")
 
 
+def eff(want, before, after):
+    """want (code, note) with the stack lines after the code, or only the
+    lines for want None. before and after are the types, bottom to top."""
+    lines = "-- before: (%s)\n-- after: (%s)" % (before, after)
+    return (lines, "") if want is None else (want[0] + "\n" + lines, want[1])
+
+
 @test
 def hover_binding_types():
     for caps in [PLAINTEXT, MARKDOWN]:
         hovers(BINDS, [
             ("p q", 0, 0, bind("p", "pair")),
             ("q in", 0, 0, bind("q", "ptr")),
-            ("p pair.a", 0, 0, bind("p", "pair")),
+            ("p pair.a", 0, 0, eff(bind("p", "pair"), "", "pair")),
             ("n s c b", 0, 0, bind("n", "int")),
             ("s c b", 0, 0, bind("s", "string")),
             ("c b", 0, 0, bind("c", "int")),
             ("b in", 0, 0, bind("b", "bool")),
-            ("c dup", 0, 0, bind("c", "int")),
+            ("c dup", 0, 0, eff(bind("c", "int"), "", "int")),
             ("x y in", 0, 0, bind("x", "int")),
             ("y in", 0, 0, bind("y", "int")),
-            ("x y +", 0, 0, bind("x", "int")),
-            ("y +", 0, 0, bind("y", "int")),
-            ("b if", 0, 0, bind("b", "bool")),
-            ("s else", 0, 0, bind("s", "string")),
+            ("x y +", 0, 0, eff(bind("x", "int"), "", "int")),
+            ("y +", 0, 0, eff(bind("y", "int"), "int", "int, int")),
+            ("b if", 0, 0, eff(bind("b", "bool"), "", "bool")),
+            ("s else", 0, 0, eff(bind("s", "string"), "", "string")),
             ("t in", 0, 0, bind("t", "string")),
-            ("t pop", 0, 0, bind("t", "string")),
-            ("K match", 0, 0, ("const K 7", "")),
+            ("t pop", 0, 0, eff(bind("t", "string"), "", "string")),
+            ("K match", 0, 0, eff(("const K 7", ""), "", "int")),
             ("k in", 0, 0, bind("k", "int")),
-            ("k end", 0, 0, bind("k", "int")),
+            ("k end", 0, 0, eff(bind("k", "int"), "", "int")),
             ("i in", 0, 0, bind("i", "int")),
-            ("i 1", 0, 0, bind("i", "int")),
+            ("i 1", 0, 0, eff(bind("i", "int"), "int", "int, int")),
             ("r in", 0, 0, bind("r", "ptr")),
-            ("q id", 0, 0, bind("q", "ptr")),
-            ("n +", 0, 0, bind("n", "int")),
+            ("q id", 0, 0, eff(bind("q", "ptr"), "int", "int, ptr")),
+            ("n +", 0, 0, eff(bind("n", "int"), "int", "int, int")),
             ("v in", 0, 0, bind("v", "a")),
-            ("v end", 0, 0, bind("v", "a")),
-            ("pair.a", 0, 0, ("pair.a (pair) (int)", "pair.a getter")),
-            ("id match", 0, 0, ("func id (a) (a)", "")),
-            ("dup swp", 0, 0, builtin("dup")),
+            ("v end", 0, 0, eff(bind("v", "a"), "", "a")),
+            ("pair.a", 0, 0, eff(("pair.a (pair) (int)", "pair.a getter"), "pair", "int")),
+            ("id match", 0, 0, eff(("func id (a) (a)", ""), "int, ptr", "int, ptr")),
+            ("dup swp", 0, 0, eff(builtin("dup"), "int", "int, int")),
         ], caps=caps)
 
 
@@ -618,24 +629,24 @@ def hover_binding_errors():
         ("undefined", 0, 0, None),
         ("dup in", 0, 0, None),
         ("z2", 0, 0, None),
-        # An error after the binding keeps its type.
+        # An error after the binding keeps its type and the stack lines before it.
         ("g1", 0, 0, bind("g1", "int")),
-        ("g1", 1, 0, bind("g1", "int")),
+        ("g1", 1, 0, eff(bind("g1", "int"), "", "int")),
         # The inner q is defined again; the outer q keeps its type.
         ("q in 2", 0, 0, bind("q", "int")),
         ("q in q", 0, 0, None),
         ("q end", 0, 0, None),
         ("X in", 0, 0, bind("X", "int")),
-        ("X end", 0, 0, ("const X 5", "")),
+        ("X end", 0, 0, eff(("const X 5", ""), "", "int")),
         ("o in", 0, 0, bind("o", "int")),
-        ("o pop", 0, 0, bind("o", "int")),
+        ("o pop", 0, 0, eff(bind("o", "int"), "", "int")),
         ("o in", 1, 0, bind("o", "string")),
-        ("o pop", 1, 0, bind("o", "string")),
+        ("o pop", 1, 0, eff(bind("o", "string"), "", "string")),
         ("dv", 0, 0, None),
         ("zv", 0, 0, None),
         ("yv", 0, 0, None),
         ("e in", 0, 0, bind("e", "int")),
-        ("e end end", 0, 0, bind("e", "int")),
+        ("e end end", 0, 0, eff(bind("e", "int"), "", "int")),
     ], caps=PLAINTEXT)
     # Incomplete code keeps the types of the funcs before it.
     text = 'func f () (int) in 1 match a in a end end\nfunc g () () in 2 match b in b\n'
@@ -649,7 +660,8 @@ def hover_binding_consts():
     down = "".join("const C%d C%d\n" % (k, k - 1) for k in range(20, 0, -1)) + "const C0 \"s\"\n"
     for consts in [up, down]:
         text = consts + "func f () () in C20 match v in v pop end end\n"
-        hovers(text, [("v in", 0, 0, bind("v", "string")), ("v pop", 0, 0, bind("v", "string"))], caps=PLAINTEXT)
+        hovers(text, [("v in", 0, 0, bind("v", "string")), ("v pop", 0, 0, eff(bind("v", "string"), "", "string"))],
+               caps=PLAINTEXT)
     # Builtin constants, data helpers and specials.
     text = ('data box (int n, bool f)\n'
             'func f () () in int.sizeof box.sizeof 1 true box.init __line__ __file__\n'
@@ -665,13 +677,15 @@ def hover_binding_specials():
     text = ('func f () () in true 1 "s" match __line__ __file__ __col__ in\n'
             '    __line__ __file__ __col__ pop pop pop end end\n')
     hovers(text, [("__line__", 0, 0, bind("__line__", "bool")), ("__file__", 0, 0, bind("__file__", "int")),
-                  ("__col__", 0, 0, bind("__col__", "string")), ("__line__", 1, 0, None),
-                  ("__file__", 1, 0, None), ("__col__", 1, 0, None)], caps=PLAINTEXT)
+                  ("__col__", 0, 0, bind("__col__", "string")), ("__line__", 1, 0, eff(None, "", "int")),
+                  ("__file__", 1, 0, eff(None, "int", "int, string")),
+                  ("__col__", 1, 0, eff(None, "int, string", "int, string, int"))], caps=PLAINTEXT)
 
 
 @test
 def hover_binding_large():
-    """A body with many calls of one func is checked in linear time."""
+    """A body with many calls of one func is checked in linear time. It is
+    too large for stack lines."""
     text = "func noop () () in end\nfunc f () () in 1 match x in " + "noop " * 20000 + "x pop end end\n"
     hovers(text, [("x in", 0, 0, bind("x", "int")), ("x pop", 0, 0, bind("x", "int"))], caps=PLAINTEXT)
 
@@ -686,7 +700,8 @@ def hover_binding_imports():
                 'func main () (int) in dep.two match a b in b pop a 0 dep.d.init dep.K match d k in k pop d dep.d.x end + end end\n')
         hovers(text, [("a b", 0, 0, bind("a", "int")), ("b in", 0, 0, bind("b", "string")),
                       ("d k", 0, 0, bind("d", "dep.d")), ("k in", 0, 0, bind("k", "string")),
-                      ("dep.d.x", 0, 0, ("dep.d.x (dep.d) (int)", "dep.d.x getter"))], uri=uri, caps=PLAINTEXT, cwd=tmp)
+                      ("dep.d.x", 0, 0, eff(("dep.d.x (dep.d) (int)", "dep.d.x getter"), "int, dep.d", "int, int"))],
+               uri=uri, caps=PLAINTEXT, cwd=tmp)
         env = dict(os.environ, STACK_HOME=ROOT)
         text = '@import "stdlib"\nfunc f (string) (int) in "abc" string.len match s n in s pop n end end\n'
         hovers(text, [("s n", 0, 0, bind("s", "string")), ("n in", 0, 0, bind("n", "int"))],
@@ -706,8 +721,312 @@ def hover_binding_changes():
         for n in range(2):
             i = find(text, "a", n + 1)
             srv.send(hover(10 + k, position(text, i), uri))
-            assert srv.read() == ok(10 + k, hover_result("a: " + type, "", position(text, i), position(text, i + 1),
+            # The bound name also gets the stack lines.
+            code = bind("a", type) if n == 0 else eff(bind("a", type), "", type)
+            assert srv.read() == ok(10 + k, hover_result(code[0], "", position(text, i), position(text, i + 1),
                                                          False))
+    srv.close()
+
+
+STACKS = ('data box (int n, bool f)\n'
+          'const TWO 1 2\n'
+          'const SEL if 1 else 2 fi\n'
+          'func f (ptr) (int) in\n'
+          '    "a\\"b" pop 1.5 pop\n'
+          '    7 true box.init dup box.f match b in\n'
+          '        TWO + b SEL +\n'
+          '        0 while dup 3 < loop 1 + pool pop\n'
+          '        __line__ +\n'
+          '    end\n'
+          '    swp pop swp pop\n'
+          'end\n')
+
+
+@test
+def hover_stacks():
+    """Names and literals in a func body show the stack before and after them."""
+    for caps in [PLAINTEXT, MARKDOWN]:
+        hovers(STACKS, [
+            ('"a\\"b"', 0, 1, eff(None, "ptr", "ptr, string")),
+            ("1.5", 0, 0, eff(None, "ptr", "ptr, float")),
+            ("7", 0, 0, eff(None, "ptr", "ptr, int")),
+            ("true", 0, 0, eff(None, "ptr, int", "ptr, int, bool")),
+            ("box.init", 0, 0, eff(("box.init (int, bool) (box)", "box constructor"), "ptr, int, bool", "ptr, box")),
+            ("dup box.f", 0, 0, eff(builtin("dup"), "ptr, box", "ptr, box, box")),
+            ("box.f", 0, 0, eff(("box.f (box) (bool)", "box.f getter"), "ptr, box, box", "ptr, box, bool")),
+            # A constant with more than one expression, and one with branches.
+            ("TWO +", 0, 0, eff(("const TWO 1 2", ""), "ptr, box", "ptr, box, int, int")),
+            ("b SEL", 0, 0, eff(bind("b", "bool"), "ptr, box, int", "ptr, box, int, bool")),
+            ("SEL +", 0, 0, eff(("const SEL if 1 else 2 fi", ""), "ptr, box, int, bool", "ptr, box, int, int")),
+            ("+", 1, 0, eff(builtin("+"), "ptr, box, int, int", "ptr, box, int")),
+            # The condition and the body of a while.
+            ("dup 3", 0, 0, eff(builtin("dup"), "ptr, box, int, int", "ptr, box, int, int, int")),
+            ("1 +", 0, 0, eff(None, "ptr, box, int, int", "ptr, box, int, int, int")),
+            ("pop", 2, 0, eff(builtin("pop"), "ptr, box, int, int", "ptr, box, int")),
+            ("__line__", 0, 0, eff(None, "ptr, box, int", "ptr, box, int, int")),
+            ("swp", 0, 0, eff(builtin("swp"), "ptr, box, int", "ptr, int, box")),
+            # Other positions do not change.
+            ("b in", 0, 0, bind("b", "bool")),
+            ("f (ptr)", 0, 0, ("func f (ptr) (int)", "")),
+            ("box (", 0, 0, ("data box (int n, bool f)", "")),
+            ("ptr)", 0, 0, ("data ptr", BUILTIN_DATA)),
+            ("TWO 1", 0, 0, ("const TWO 1 2", "")),
+            ("1 2", 0, 0, None),
+            ("if", 0, 0, None),
+            ("while", 0, 0, None),
+        ], caps=caps)
+
+
+STACK_ERRS = ('func a () () in 1 "s" + 2 pop end\n'
+              'func b () () in 0 while dup 3 < loop "x" pool pop end\n'
+              'func c () () in true if 1 else "s" fi pop end\n'
+              'func d () () in 0 while dup 3 < loop 0 while dup 9 < loop pool pop "y" pool pop end\n'
+              'const K 4 +\n'
+              'func e () () in "t" K end\n')
+
+
+@test
+def hover_stack_errors():
+    """Without a known stack the hover is as before: no guessed types. The
+    checks are quiet: they write no errors."""
+    _, errs = hovers(STACK_ERRS, [
+        # Before an error, at the error, and after it. After the first error
+        # in a func, no position in it gets stack lines.
+        ("1", 0, 0, eff(None, "", "int")),
+        ('"s" +', 0, 0, eff(None, "int", "int, string")),
+        ("+", 0, 0, builtin("+")),
+        ("2", 0, 0, None),
+        ("pop", 0, 0, builtin("pop")),
+        # A while with an error: the stack of its body is not known.
+        ("0 while", 0, 0, eff(None, "", "int")),
+        ("dup 3", 0, 0, builtin("dup")),
+        ("3 <", 0, 0, None),
+        ('"x"', 0, 1, None),
+        ("pop", 1, 0, builtin("pop")),
+        # Each branch of an if has its own stack, also when they do not match.
+        ("1 else", 0, 0, eff(None, "", "int")),
+        ('"s" fi', 0, 0, eff(None, "", "string")),
+        ("pop", 2, 0, builtin("pop")),
+        # A while without an error in a while with an error.
+        ("9 <", 0, 0, None),
+        ("dup 9", 0, 0, builtin("dup")),
+        # A constant with an error in its expansion, and a literal in a constant.
+        ('"t" K', 0, 0, eff(None, "", "string")),
+        ("K end", 0, 0, ("const K 4 +", "")),
+        ("4 +", 0, 0, None),
+    ], caps=PLAINTEXT)
+    assert b"Semantic error" not in errs, errs
+
+
+@test
+def hover_stack_changes():
+    """The stacks use the text of the open document, also when it is not
+    saved, and the cached binding types do not change them."""
+    srv = Session()
+    srv.send(req(1, "initialize", {"capabilities": {}}))
+    assert srv.read() == ok(1, INIT_RESULT)
+    texts = [('func f () () in 1 match a in a "s" pop pop end end\n', "int"),
+             ('func f () () in true match a in a "s" pop pop end end\n', "bool"),
+             ('func f () () in 1 true + match a in a "s" pop pop end end\n', None)]
+    k = 10
+    for v, (text, type) in enumerate(texts):
+        srv.send(did_open(text) if v == 0 else did_change(text, version=v + 1))
+        binding, bound, lit = find(text, "a in"), find(text, "a \""), find(text, '"s"')
+        cases = [(binding, 1, None if type is None else bind("a", type)),
+                 (bound, 1, None if type is None else eff(bind("a", type), "", type)),
+                 (lit, 3, None if type is None else eff(None, type, type + ", string"))]
+        for _ in range(2):
+            for i, n, want in cases + cases[::-1]:
+                srv.send(hover(k, position(text, i)))
+                res = None if want is None else hover_result(want[0], want[1], position(text, i),
+                                                             position(text, i + n), False)
+                assert srv.read() == ok(k, res), (text, i)
+                k += 1
+    srv.close()
+
+
+ALT = ('data pair (int a, bool b)\n'
+       'data box (int s)\n'
+       'func f (pair) (int) in dup pair.b pop pair.a 1 + end\n'
+       'func g (box) (int) in dup box.s swp pop "x" pop end\n')
+
+
+@test
+def hover_stack_alternate():
+    """Hovers in two funcs, one after the other: each check finds the
+    definitions of its own func. The second round and the repeated literal
+    use the memo and give the same text."""
+    cases = [
+        ("dup pair", 0, 0, eff(builtin("dup"), "pair", "pair, pair")),
+        ("dup box", 0, 0, eff(builtin("dup"), "box", "box, box")),
+        ("pair.b", 0, 0, eff(("pair.b (pair) (bool)", "pair.b getter"), "pair, pair", "pair, bool")),
+        ("box.s", 0, 0, eff(("box.s (box) (int)", "box.s getter"), "box, box", "box, int")),
+        ("pop pair", 0, 0, eff(builtin("pop"), "pair, bool", "pair")),
+        ("swp", 0, 0, eff(builtin("swp"), "box, int", "int, box")),
+        ("pair.a 1", 0, 0, eff(("pair.a (pair) (int)", "pair.a getter"), "pair", "int")),
+        ('pop "x"', 0, 0, eff(builtin("pop"), "int, box", "int")),
+        ("1 +", 0, 0, eff(None, "int", "int, int")),
+        ('"x"', 0, 1, eff(None, "int", "int, string")),
+        ("+ end", 0, 0, eff(builtin("+"), "int, int", "int")),
+        ("pop end", 0, 0, eff(builtin("pop"), "int, string", "int")),
+    ]
+    lit = cases[8]
+    hovers(ALT, cases + [lit, lit] + cases[::-1] + [lit], caps=PLAINTEXT)
+
+
+def nest(n, body):
+    """body in n nested blocks without stack effects."""
+    return "true if " * n + body + " fi" * n
+
+
+@test
+def hover_stack_bounds():
+    """A check stops before a body that is too deep or too much work, also
+    after the expansion of constants. Then the hover is as before. The limit
+    is 512 nested blocks and constant uses, and 65536 work. A stack hover
+    also needs at most 2048 work."""
+    deep = ("func ok () () in " + nest(512, "7 pop") + " end\n"
+            "func bad () () in " + nest(513, "8 pop") + " end\n"
+            "func bind () () in 1 match x in " + nest(600, "x 9 pop") + " pop end end\n")
+    _, errs = hovers(deep, [
+        ("7", 0, 0, eff(None, "", "int")),
+        ("pop", 0, 0, eff(builtin("pop"), "int", "")),
+        ("8", 0, 0, None),
+        ("pop", 1, 0, builtin("pop")),
+        # The bindings of a body that is too deep get no type.
+        ("x in", 0, 0, None),
+        ("9", 0, 0, None),
+    ], caps=PLAINTEXT)
+    assert b"Semantic error" not in errs, errs
+    # A constant adds its depth at each use. The chain of constants counts
+    # one for each use.
+    chain = "const C0 5 pop\n" + "".join("const C%d C%d\n" % (k, k - 1) for k in range(1, 601))
+    expanded = ("const K " + nest(300, "0 pop") + "\n" + chain +
+                "func top () () in K 1 pop end\n"
+                "func under () () in " + nest(300, "K 2 pop") + " end\n"
+                "func long () () in C600 3 pop end\n"
+                "func short () () in C400 4 pop end\n")
+    hovers(expanded, [
+        ("K 1", 0, 0, eff(("const K " + nest(300, "0 pop"), ""), "", "")),
+        ("1 pop", 0, 0, eff(None, "", "int")),
+        ("K 2", 0, 0, ("const K " + nest(300, "0 pop"), "")),
+        ("2 pop", 0, 0, None),
+        ("C600 3", 0, 0, ("const C600 C599", "")),
+        ("3 pop", 0, 0, None),
+        ("C400 4", 0, 0, eff(("const C400 C399", ""), "", "")),
+        ("4 pop", 0, 0, eff(None, "", "int")),
+    ], caps=PLAINTEXT)
+    # Each constant doubles the work: 2 ** 22 for A20, 2 ** 10 for A8.
+    large = ("const A0 0 pop\n" + "".join("const A%d A%d A%d\n" % (k, k - 1, k - 1) for k in range(1, 21)) +
+             "func big () () in A20 5 pop end\n"
+             "func small () () in A8 6 pop end\n")
+    hovers(large, [
+        ("A20 5", 0, 0, ("const A20 A19 A19", "")),
+        ("5 pop", 0, 0, None),
+        ("A8 6", 0, 0, eff(("const A8 A7 A7", ""), "", "")),
+        ("6 pop", 0, 0, eff(None, "", "int")),
+    ], caps=PLAINTEXT)
+    # Constants without expressions expand to nothing, but each use is work.
+    _, errs = hovers(EMPTY, [
+        ("E40 5", 0, 0, ("const E40 E39 E39", "")),
+        ("5 pop", 0, 0, None),
+        ("x in", 0, 0, None),
+        ("E5 6", 0, 0, ("const E5 E4 E4", "")),
+        ("6 pop", 0, 0, eff(None, "", "int")),
+        ("y in", 0, 0, bind("y", "int")),
+    ], caps=PLAINTEXT)
+    assert b"Semantic error" not in errs, errs
+
+
+EMPTY = ("const E0\n" + "".join("const E%d E%d E%d\n" % (k, k - 1, k - 1) for k in range(1, 41)) +
+         "func big () () in E40 5 pop 1 match x in end end\n"
+         "func small () () in E5 6 pop 2 match y in end end\n")
+
+
+@test
+def hover_stack_sizes():
+    """A stack hover checks a body with at most 2048 work and arguments, and
+    shows stacks with at most 64 items. A call counts as the number of its
+    results. Other hovers, also of bindings, do not change."""
+    ints = lambda n: ", ".join(["int"] * n)
+    text = ('extern c.many () (' + ints(3000) + ') "many"\n'
+            "func tall () () in " + "2 " * 100 + "1 " + "pop " * 101 + "end\n"
+            "func wide () (" + ints(3000) + ") in 3 match x in x pop end c.many end\n"
+            "func args (" + ints(2048) + ") () in 4 pop end\n"
+            "func ok (" + ints(63) + ") () in 5 pop end\n")
+    _, errs = hovers(text, [
+        ("2 ", 0, 0, eff(None, "", "int")),
+        # The 64th 2 has 64 items after it, the 65th has 65.
+        ("2 ", 63, 0, eff(None, ints(63), ints(64))),
+        ("2 ", 64, 0, None),
+        ("1 pop", 0, 0, None),
+        ("pop", 0, 0, builtin("pop")),
+        ("pop end", 0, 0, eff(builtin("pop"), "int", "")),
+        # c.many pushes 3000 items.
+        ("3 match", 0, 0, None),
+        ("x in", 0, 0, bind("x", "int")),
+        ("x pop", 0, 0, bind("x", "int")),
+        ("4 pop", 0, 0, None),
+        ("5 pop", 0, 0, eff(None, ints(63), ints(64))),
+    ], caps=PLAINTEXT)
+    assert b"Semantic error" not in errs, errs
+
+
+@test
+def hover_stack_recovery():
+    """After a body that is too deep, too much work or a stack that is too
+    large, the server gives the stacks of the next texts."""
+    srv = Session()
+    srv.send(req(1, "initialize", {"capabilities": {}}))
+    assert srv.read() == ok(1, INIT_RESULT)
+    small = "func f () () in 1 pop end\n"
+    deep = "func f () () in " + nest(2048, "1 pop") + " end\n"
+    large = ("const A0 0 pop\n" + "".join("const A%d A%d A%d\n" % (k, k - 1, k - 1) for k in range(1, 31)) +
+             "func f () () in A30 1 pop end\n")
+    empty = "const E0\n" + "".join("const E%d E%d E%d\n" % (k, k - 1, k - 1) for k in range(1, 61)) + \
+            "func f () () in E60 1 pop end\n"
+    tall = "func f () () in " + "2 " * 100 + "1 pop " + "pop " * 100 + "end\n"
+    k = 10
+    for v, text in enumerate([small, deep, small, large, small, empty, small, tall, small]):
+        srv.send(did_open(text) if v == 0 else did_change(text, version=v + 1))
+        i = find(text, "1 pop")
+        want = None if text != small else hover_result(*eff(None, "", "int"), position(text, i),
+                                                       position(text, i + 1), False)
+        for _ in range(2):
+            srv.send(hover(k, position(text, i)))
+            assert srv.read() == ok(k, want), (v, k)
+            k += 1
+    srv.close()
+
+
+@test
+def hover_stack_binds():
+    """Each binding of a match counts as work at each use of its constant.
+    One session: a body over the limit of the stack lines, a small body, a
+    body over the limit of the check, and a small body. B3 is 351 work, B8
+    11263 and B11 90111. Without the bindings they are 31, 1023 and 8191."""
+    head = ("const M match " + " ".join("a%d" % i for i in range(40)) + " in end\n"
+            "const B0 M\n" + "".join("const B%d B%d B%d\n" % (k, k - 1, k - 1) for k in range(1, 12)))
+    body = "func f () () in 1 pop 2 match x in end %s end\n"
+    srv = Session()
+    srv.send(req(1, "initialize", {"capabilities": {}}))
+    assert srv.read() == ok(1, INIT_RESULT)
+    k = 10
+    # The constant comes after 1 and x, so its errors do not hide them.
+    for v, (use, lines, typed) in enumerate([("B3", True, True), ("B8", False, True), ("", True, True),
+                                             ("B11", False, False), ("", True, True)]):
+        text = head + body % use
+        srv.send(did_open(text) if v == 0 else did_change(text, version=v + 1))
+        lit, binding = find(text, "1 pop"), find(text, "x in")
+        cases = [(lit, 1, eff(None, "", "int") if lines else None),
+                 (binding, 1, bind("x", "int") if typed else None)]
+        for _ in range(2):
+            for i, n, want in cases:
+                srv.send(hover(k, position(text, i)))
+                res = None if want is None else hover_result(want[0], want[1], position(text, i),
+                                                             position(text, i + n), False)
+                assert srv.read() == ok(k, res), (v, use, i)
+                k += 1
     srv.close()
 
 
@@ -722,20 +1041,20 @@ def hover_imports():
         text = '@import "shared"\nfunc main () () in 1 local.f cell.v pop shared.g string.len end\n'
         env = dict(os.environ, STACK_HOME=tmp)
         hovers(text, [
-            ("local.f", 0, 0, ("func local.f (int) (cell)", "")),
-            ("cell.v", 0, 0, ("cell.v (cell) (int)", "cell.v getter")),
-            ("shared.g", 0, 0, ("func shared.g () ()", "")),
+            ("local.f", 0, 0, eff(("func local.f (int) (cell)", ""), "int", "cell")),
+            ("cell.v", 0, 0, eff(("cell.v (cell) (int)", "cell.v getter"), "cell", "int")),
+            ("shared.g", 0, 0, eff(("func shared.g () ()", ""), "", "")),
             ("string.len", 0, 0, None),
             ('"shared"', 0, 1, None),
         ], cwd=tmp, env=env)
         # A missing import keeps the declarations of the open file.
         text = '@import "missing"\nfunc main () () in main dup end\n'
-        hovers(text, [("main", 1, 0, ("func main () ()", "")), ("dup", 0, 0, builtin("dup"))],
+        hovers(text, [("main", 1, 0, eff(("func main () ()", ""), "", "")), ("dup", 0, 0, builtin("dup"))],
                cwd=tmp, env=env)
         env = dict(os.environ, STACK_HOME=ROOT)
         text = '@import "stdlib"\nfunc f (string) (int) in string.len end\n'
         hovers(text, [
-            ("string.len", 0, 0, ("string.len (string) (int)", "string.len getter")),
+            ("string.len", 0, 0, eff(("string.len (string) (int)", "string.len getter"), "string", "int")),
             ("string", 0, 1, ("data string (int len, ptr str)", "DATA STRING")),
         ], cwd=tmp, env=env)
 
@@ -754,13 +1073,13 @@ def hover_unsaved_imports():
         unsaved = did_open('func dep.new (int) (int) in end\n', dep)
         hovers(text, [("dep.old", 0, 0, None), ("dep.new", 0, 0, ("func dep.new (int) (int)", ""))],
                uri=uri, before=[unsaved], cwd=tmp)
-        hovers(text, [("dep.old", 0, 0, ("func dep.old () ()", "")), ("dep.new", 0, 0, None)],
+        hovers(text, [("dep.old", 0, 0, eff(("func dep.old () ()", ""), "", "")), ("dep.new", 0, 0, None)],
                uri=uri, before=[unsaved, did_close(dep)], cwd=tmp)
         # The open file imports itself.
         with open(os.path.join(tmp, "main.stack"), "w") as f:
             f.write("data old (int x)\n")
         text = '@import "main"\nfunc main () () in main old.x end\n'
-        hovers(text, [("main", 1, 0, ("func main () ()", "")), ("main", 2, 0, ("func main () ()", "")),
+        hovers(text, [("main", 1, 0, ("func main () ()", "")), ("main", 2, 0, eff(("func main () ()", ""), "", "")),
                       ("old.x", 0, 0, None)], uri=uri, cwd=tmp)
 
 
@@ -804,23 +1123,26 @@ def hover_positions():
     # A carriage return is not valid in Stack code, but it ends a line in a comment.
     text = 'func main () () in\n    "é€\U0001F600" pop -- \U0001F600 \U0001F600\r\n    "\U0001F600" swp -- a\r-- b\n    dup\nend\n'
     hovers(text, [
-        ("pop", 0, 0, builtin("pop")),
-        ("pop", 0, 2, builtin("pop")),
+        ("pop", 0, 0, eff(builtin("pop"), "string", "")),
+        ("pop", 0, 2, eff(builtin("pop"), "string", "")),
         ("swp", 0, 1, builtin("swp")),
         ("dup", 0, 0, builtin("dup")),
     ])
     line = position(text, find(text, "pop"))["line"]
+    # Characters 6 and 7 are in the string literal at 4 to 10.
+    lit = hover_result(*eff(None, "", "string"), pos(line, 4), pos(line, 10))
     expect([init(), frame(did_open(text)),
             frame(hover(3, pos(line, 1000))),
             frame(hover(4, pos(99, 0))),
             frame(hover(5, pos(line, 6))),
             frame(hover(6, pos(line, 7))),
             frame(hover(7, pos(0, 0), uri="file:///other.stack"))],
-           [ok(1, INIT_RESULT)] + [ok(i, None) for i in range(3, 8)])
+           [ok(1, INIT_RESULT), ok(3, None), ok(4, None), ok(5, lit), ok(6, lit), ok(7, None)])
     # A position inside a surrogate pair.
     text = 'func main () () in "\U0001F600"dup end\n'
     expect([init(), frame(did_open(text)), frame(hover(2, pos(0, 21))), frame(hover(3, pos(0, 23)))],
-           [ok(1, INIT_RESULT), ok(2, None), ok(3, hover_result(*builtin("dup"), pos(0, 23), pos(0, 26)))])
+           [ok(1, INIT_RESULT), ok(2, hover_result(*eff(None, "", "string"), pos(0, 19), pos(0, 23))),
+            ok(3, hover_result(*eff(builtin("dup"), "string", "string, string"), pos(0, 23), pos(0, 26)))])
 
 
 @test
@@ -902,7 +1224,8 @@ def hover_deep_nesting():
     for block in ["if ", "match x in ", "true while ", "if match x in true while "]:
         text = good + "func bad () () in " + block * 10000
         hovers(text, [("good", 0, 0, want), ("bad", 0, 0, None)])
-    # At most 2048 nested blocks.
+    # At most 2048 nested blocks. The body is too deep for a check, so dup
+    # gets no stack lines.
     for n, inner in [(2048, builtin("dup")), (2049, None)]:
         text = good + "func bad () () in\n" + "true if " * n + "dup" + " fi" * n + "\nend\n"
         hovers(text, [("good", 0, 0, want), ("dup", 0, 1, inner)])
@@ -971,8 +1294,8 @@ def hover_import_changes():
                     f.write("func dep.f () %s in end\n" % sig)
             srv.send(did_change(text + "-- %d\n" % k, uri, version=k + 2))
             srv.send(hover(10 + k, at, uri))
-            want = hover_result("func dep.f () %s" % sig, "", at,
-                                {"line": at["line"], "character": at["character"] + 5}, False)
+            code = eff(("func dep.f () %s" % sig, ""), "", sig[1:-1])[0]
+            want = hover_result(code, "", at, {"line": at["line"], "character": at["character"] + 5}, False)
             assert srv.read() == ok(10 + k, want)
         srv.close()
 
@@ -990,8 +1313,8 @@ def hover_docs():
         hovers(DOCS, [
             ("g ()", 0, 0, ("func g () ()", "Body of g.")),
             ("f ()", 0, 0, ("func f () ()", DOC_F)),
-            ("g end", 0, 0, ("func g () ()", "Body of g.")),
-            ("f end", 0, 0, ("func f () ()", DOC_F)),
+            ("g end", 0, 0, eff(("func g () ()", "Body of g."), "", "")),
+            ("f end", 0, 0, eff(("func f () ()", DOC_F), "", "")),
             ("h ()", 0, 0, ("func h () ()", "")),
             ("i ()", 0, 0, ("func i () ()", "")),
             ("j ()", 0, 0, ("func j () ()", "no space\n-- dashes\nindent")),
@@ -1025,7 +1348,8 @@ def hover_raw_markdown():
            "  indented \\ <b>\nlast  line")
     text = "".join("-- %s\n" % line if line else "--\n" for line in doc.split("\n")) + "func f () () in f end\n"
     for caps in [PLAINTEXT, MARKDOWN]:
-        hovers(text, [("f ()", 0, 0, ("func f () ()", doc)), ("f end", 0, 0, ("func f () ()", doc))], caps=caps)
+        hovers(text, [("f ()", 0, 0, ("func f () ()", doc)), ("f end", 0, 0, eff(("func f () ()", doc), "", ""))],
+               caps=caps)
     at = position(text, find(text, "f ()"))
     got, _ = expect([init(), frame(did_open(text)), frame(hover(2, at))],
                     [ok(1, INIT_RESULT), ok(2, hover_result("func f () ()", doc, at, pos(at["line"], 6)))])
@@ -1038,7 +1362,7 @@ def hover_doc_lines():
     text = ("func a () () in\n  -- body\nend\n-- x\n\n-- doc ü \U0001F600\r\n-- two\r-- three\rraw\n\t-- tab\r\n"
             "func b () () in a end\n")
     hovers(text, [("b ()", 0, 0, ("func b () ()", "doc ü \U0001F600\ntwo\nthree\nraw\ntab")),
-                  ("a end", 0, 0, ("func a () ()", ""))], caps=PLAINTEXT)
+                  ("a end", 0, 0, eff(("func a () ()", ""), "", ""))], caps=PLAINTEXT)
     hovers(text, [("b ()", 0, 0, ("func b () ()", "doc ü \U0001F600\ntwo\nthree\nraw\ntab"))])
     # The lexer decides what is a comment: a continued string is not a doc.
     text = ('const X "continued\\\n-- NOT A DOC"\nfunc f () () in end\n'
@@ -1070,10 +1394,11 @@ def hover_doc_imports():
             f.write("-- disk *doc*\nfunc dep.f () () in end\n")
         uri = "file://" + os.path.join(tmp, "main.stack")
         text = '@import "dep"\nfunc main () () in dep.f end\n'
-        hovers(text, [("dep.f", 0, 0, ("func dep.f () ()", "disk *doc*"))], uri=uri, caps=PLAINTEXT, cwd=tmp)
-        hovers(text, [("dep.f", 0, 0, ("func dep.f () ()", "disk *doc*"))], uri=uri, cwd=tmp)
+        hovers(text, [("dep.f", 0, 0, eff(("func dep.f () ()", "disk *doc*"), "", ""))], uri=uri, caps=PLAINTEXT,
+               cwd=tmp)
+        hovers(text, [("dep.f", 0, 0, eff(("func dep.f () ()", "disk *doc*"), "", ""))], uri=uri, cwd=tmp)
         unsaved = did_open("data x (int y)\n\n-- unsaved\nfunc dep.f () () in end\n", "file://" + dep)
-        hovers(text, [("dep.f", 0, 0, ("func dep.f () ()", "unsaved"))], uri=uri, caps=PLAINTEXT,
+        hovers(text, [("dep.f", 0, 0, eff(("func dep.f () ()", "unsaved"), "", ""))], uri=uri, caps=PLAINTEXT,
                before=[unsaved], cwd=tmp)
         at = position(text, find(text, "dep.f"))
         stop = {"line": at["line"], "character": at["character"] + 5}
@@ -1086,7 +1411,7 @@ def hover_doc_imports():
                 f.write("".join("-- %s\n" % line for line in doc.split("\n") if doc) + "func dep.f () () in end\n")
             srv.send(did_change(text + "-- %d\n" % k, uri, version=k + 2))
             srv.send(hover(10 + k, at, uri))
-            assert srv.read() == ok(10 + k, hover_result("func dep.f () ()", doc, at, stop, False))
+            assert srv.read() == ok(10 + k, hover_result(*eff(("func dep.f () ()", doc), "", ""), at, stop, False))
         srv.close()
 
 
@@ -1145,7 +1470,8 @@ def hover_definition_docs():
             ("pair (", 0, 0, ("data pair (int a, ptr b)", pair)),
             ("pair)", 0, 0, ("data pair (int a, ptr b)", pair)),
             ("pair) in", 0, 0, ("data pair (int a, ptr b)", pair)),
-            ("pair.a", 0, 0, ("pair.a (pair) (int)", "pair.a getter")),
+            ("pair.a", 0, 0, eff(("pair.a (pair) (int)", "pair.a getter"), "pair", "int")),
+            # pair.& has an error: the stack is empty.
             ("pair.&", 0, 0, ("func pair.& (pair) (ptr)", "pair reference")),
             ("pair.*", 0, 0, ("func pair.* (ptr) (pair)", "pair dereference")),
             ("K 1", 0, 0, ("const K 1", k)),
@@ -1178,10 +1504,11 @@ def hover_const_imports():
             f.write("-- disk\nconst dep.K\n    1 2 +\n-- data doc\ndata dep.d (int x)\n")
         uri = "file://" + os.path.join(tmp, "main.stack")
         text = '@import "dep"\nfunc main (dep.d) (int) in pop dep.K end\n'
-        hovers(text, [("dep.K", 0, 0, ("const dep.K\n    1 2 +", "disk")),
+        hovers(text, [("dep.K", 0, 0, eff(("const dep.K\n    1 2 +", "disk"), "", "int")),
                       ("dep.d", 0, 0, ("data dep.d (int x)", "data doc"))], uri=uri, caps=PLAINTEXT, cwd=tmp)
         unsaved = did_open("-- unsaved\nconst dep.K 7\ndata dep.d (int y)\n", "file://" + dep)
-        hovers(text, [("dep.K", 0, 0, ("const dep.K 7", "unsaved")), ("dep.d", 0, 0, ("data dep.d (int y)", ""))],
+        hovers(text, [("dep.K", 0, 0, eff(("const dep.K 7", "unsaved"), "", "int")),
+                      ("dep.d", 0, 0, ("data dep.d (int y)", ""))],
                uri=uri, caps=PLAINTEXT, before=[unsaved], cwd=tmp)
         at = position(text, find(text, "dep.K"))
         stop = {"line": at["line"], "character": at["character"] + 5}
@@ -1189,12 +1516,17 @@ def hover_const_imports():
         srv.send(req(1, "initialize", {"capabilities": {}}))
         assert srv.read() == ok(1, INIT_RESULT)
         srv.send(did_open(text, uri))
-        for k, (doc, value) in enumerate([("one", "1"), ("one", "1"), ("", "if 1 else 2 fi"), ("two", '"x"')]):
+        # The if of the third value has no bool, so it gets no stack lines.
+        for k, (doc, value, after) in enumerate([("one", "1", "int"), ("one", "1", "int"),
+                                                 ("", "if 1 else 2 fi", None), ("two", '"x"', "string")]):
             with open(dep, "w") as f:
                 f.write(("-- %s\n" % doc if doc else "") + "const dep.K %s\ndata dep.d (int x)\n" % value)
             srv.send(did_change(text + "-- %d\n" % k, uri, version=k + 2))
             srv.send(hover(10 + k, at, uri))
-            assert srv.read() == ok(10 + k, hover_result("const dep.K " + value, doc, at, stop, False))
+            want = ("const dep.K " + value, doc)
+            if after is not None:
+                want = eff(want, "", after)
+            assert srv.read() == ok(10 + k, hover_result(*want, at, stop, False))
         srv.close()
 
 
@@ -2055,12 +2387,12 @@ def hover_externs():
     for caps in [PLAINTEXT, MARKDOWN]:
         hovers(EXT, [
             ("c.add (", 0, 0, EXT_ADD),
-            ("c.add match", 0, 0, EXT_ADD),
-            ("c.add match", 0, 4, EXT_ADD),
+            ("c.add match", 0, 0, eff(EXT_ADD, "int, int", "int")),
+            ("c.add match", 0, 4, eff(EXT_ADD, "int, int", "int")),
             ("c.box (", 0, 0, EXT_BOX),
-            ("c.box match", 0, 0, EXT_BOX),
+            ("c.box match", 0, 0, eff(EXT_BOX, "box, float", "ptr")),
             ("c.quote ()", 0, 0, EXT_QUOTE),
-            ("c.quote end", 0, 0, EXT_QUOTE),
+            ("c.quote end", 0, 0, eff(EXT_QUOTE, "", "")),
             ("int, int", 0, 0, ("data int", BUILTIN_DATA)),
             ("box, float", 0, 0, ("data box (int v)", "")),
             ("float)", 0, 0, ("data float", BUILTIN_DATA)),
@@ -2068,7 +2400,7 @@ def hover_externs():
             ('"add"', 0, 1, None),
             ("extern c.add", 0, 0, None),
             ("n in", 0, 0, bind("n", "int")),
-            ("n end", 0, 0, bind("n", "int")),
+            ("n end", 0, 0, eff(bind("n", "int"), "", "int")),
             ("p in", 0, 0, bind("p", "ptr")),
         ], caps=caps)
 
@@ -2128,6 +2460,8 @@ def extern_precedence():
             'func once () () in end\n'
             'extern once (int) () "second"\n'
             'func f (box) () in dup box.v k.c twice once end\n')
+    # dup, twice and once have two definitions, so f gets no check and no
+    # stack lines.
     hovers(text, [
         ("dup (int)", 0, 0, ('extern dup (int) (int) "dup"', "")),
         ("dup box", 0, 0, builtin("dup")),
@@ -2165,7 +2499,7 @@ def extern_imports():
         dep = file_uri(path)
         uri = file_uri(os.path.join(tmp, "main.stack"))
         text = '@import "dep"\nfunc main () (int) in 1 dep.c match r in r end end\n'
-        hovers(text, [("dep.c", 0, 0, ('extern dep.c (int) (int) "dep_c"', "Disk doc.")),
+        hovers(text, [("dep.c", 0, 0, eff(('extern dep.c (int) (int) "dep_c"', "Disk doc."), "int", "int")),
                       ("r in", 0, 0, bind("r", "int"))], uri=uri, cwd=tmp)
         definitions(text, [("dep.c", 0, 0, (dep, disk, "dep.c", 0))], uri=uri, cwd=tmp)
         completions(text, [("dep.c", 0, 4, {"only": {"dep.c"},
@@ -2188,8 +2522,8 @@ def extern_symbols():
     tick = 'extern c.tick () () "`x` ```y"'
     text = ctl + "\n" + tick + "\nfunc f () () in c.ctl c.tick end\n"
     for caps in [PLAINTEXT, MARKDOWN]:
-        hovers(text, [("c.ctl ()", 0, 0, (ctl, "")), ("c.ctl c", 0, 0, (ctl, "")),
-                      ("c.tick ()", 0, 0, (tick, "")), ("c.tick end", 0, 0, (tick, ""))], caps=caps)
+        hovers(text, [("c.ctl ()", 0, 0, (ctl, "")), ("c.ctl c", 0, 0, eff((ctl, ""), "", "")),
+                      ("c.tick ()", 0, 0, (tick, "")), ("c.tick end", 0, 0, eff((tick, ""), "", ""))], caps=caps)
     completions(text, [("c.tick end", 0, 2, {"only": {"c.ctl", "c.tick"},
                                             "has": {"c.ctl": (FUNC, ctl), "c.tick": (FUNC, tick)}})])
 
